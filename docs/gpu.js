@@ -172,8 +172,8 @@ void main(){
   float shade=ramp((106.-y)/88.)*(1.-meta.y);
   vec3 delta=meta.y*areaRGB[0]+x.z*areaRGB[1]+x.w*areaRGB[2]+z.x*areaRGB[3]+bg*areaRGB[4]+shade*areaRGB[5];
   outColor=limited(outColor+delta*intensity*ramp(y/32.)*ramp((255.-y)/38.));
-  v=luma(outColor);
  }
+ if(regionMatch||matchTone||matchColor||textureAmount>0.)v=luma(outColor);
  vec4 region=x.x*local[0]+x.y*local[1]+x.z*local[2]+x.w*local[3]
              +z.x*local[4]+z.y*local[5]+z.z*local[6]+z.w*local[7]+meta.x*local[8];
  float correction=region.x+region.w*(v-120.);

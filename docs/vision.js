@@ -7,9 +7,12 @@ function inferPhoto(im){
  }
  let q=t=>{let a=0;return hist.findIndex(v=>(a+=v)>=t*n)/255}
  let features=[q(.05),q(.25),q(.5),q(.75),q(.95),Math.sqrt(Math.max(0,sq/n-(m/n)**2))/255,...[chroma,R,G,B].map(x=>x/n/255),dark/n,bright/n]
+ return predictCorrection(features)
+}
+function predictCorrection(features){
  let v=features.map((x,i)=>clamp((x-colorNet.mu[i])/colorNet.sd[i],-3,3))
  for(let k=0;k<3;k++)v=colorNet.b[k].map((b,j)=>{let z=v.reduce((total,x,i)=>total+x*colorNet.w[k][i][j],b);return k===2?clamp(z,-.65,.65):Math.tanh(z)})
- return v
+ return colorNet.taper?v.map(x=>x*Math.min(1,(x/colorNet.taper)**2)):v
 }
 let segmenter,segmentQueue=Promise.resolve()
 function personMap(im){

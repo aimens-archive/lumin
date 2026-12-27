@@ -99,8 +99,8 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
     const shade=smooth((106-y)/88)*(1-skinGuard)
     const scale=amount*smooth(y/32)*smooth((255-y)/38)
     for(let c=0;c<3;c++)o[i+c]+=scale*(skinGuard*areasRGB[0][c]+sky*areasRGB[1][c]+plants*areasRGB[2][c]+water*areasRGB[3][c]+bg*areasRGB[4][c]+shade*areasRGB[5][c])
-    v=lum(o[i],o[i+1],o[i+2])
    }
+   if(reference)v=lum(o[i],o[i+1],o[i+2])
    let correction=p.adaptive?amount*lift:0
    let heat=p.adaptive?amount*warm:0
    let localS=0
