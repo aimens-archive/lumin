@@ -12,12 +12,30 @@ function openVault(){
 }
 async function vaultAction(method,param){
  const db=await openVault()
- return new Promise((resolve,reject)=>{
+ const run=value=>new Promise((resolve,reject)=>{
   const t=db.transaction('edits',method==='get'||method==='getAllKeys'?'readonly':'readwrite')
-  const req=param===undefined?t.objectStore('edits')[method]():t.objectStore('edits')[method](param)
+  const store=t.objectStore('edits')
+  const req=value===undefined?store[method]():store[method](value)
   t.oncomplete=()=>resolve(req.result)
-  t.onabort=t.onerror=()=>reject(Error('Could not access projects. Check available browser storage.'))
+  t.onabort=()=>reject(t.error||Error('Project storage unavailable.'))
  })
+ try{
+  const item=await run(param)
+  if(method==='get'&&item?.file?.bytes instanceof ArrayBuffer){
+   const {bytes,name,type,lastModified}=item.file
+   item.file=new File([bytes],name,{type,lastModified})
+  }
+  return item
+ }catch(error){
+  // Some WebKit storage modes reject File objects in IndexedDB. Retry the
+  // same transaction with raw bytes and restore the File when reading it.
+  if(method==='put'&&param.file instanceof File&&error.name!=='QuotaExceededError'){
+   const {file}=param
+   const packed={bytes:await file.arrayBuffer(),name:file.name,type:file.type,lastModified:file.lastModified}
+   return run({...param,file:packed})
+  }
+  throw Error('Could not access projects. Check available browser storage.')
+ }
 }
 async function saveProject(){
  let title=$('projectName').value.trim()

@@ -19,7 +19,8 @@ async function run() {
     page.setDefaultTimeout(30000)
     page.on('pageerror', e => errors.push(e.message))
     // No test data leaves localhost. Use separate browser storage per device.
-    await page.route('**/*', async route => {
+    // Leave browser-local blob URLs alone so WebKit can decode local files.
+    await page.route(/^https?:\/\//, async route => {
       const request = route.request()
       const url = new URL(request.url())
       if (url.hostname === '127.0.0.1') return route.continue()
@@ -39,7 +40,12 @@ async function run() {
   }
   const submit = async page => {
     await page.tap('#submit')
-    await page.waitForSelector('#modal', { state: 'hidden' })
+    try {
+      await page.waitForSelector('#modal', { state: 'hidden' })
+    } catch (error) {
+      console.error(await page.textContent('#heading'), await page.textContent('#info'))
+      throw error
+    }
   }
   const sync = async page => {
     await page.tap('#projects')
