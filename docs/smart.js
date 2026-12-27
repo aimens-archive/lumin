@@ -71,6 +71,23 @@ function quality(im,original){
 let taste={}
 try{taste=JSON.parse(localStorage.luminTaste||'{}')}catch{}
 function tasteKey(p){return JSON.stringify([p.name,!!p.count])}
+function recordTaste(key,dislike){
+ const before=taste[key]
+ const recent=before?[{features:before.features||Object.fromEntries(Object.keys(stats.scene.features).map(k=>[k,before[k]])),context:before.context,dislike:before.dislike},...(before.recent||[])]:[]
+ taste[key]={features:stats.scene.features,context:sceneVector(vision),dislike,recent:recent.slice(0,11)}
+}
+function tasteScore(pref,F,context){
+ if(!pref)return 0
+ let votes=0,total=0,age=1
+ for(const entry of [pref,...(pref.recent||[])]){
+  const features=entry.features||entry
+  const distance=Object.keys(F).reduce((s,k)=>s+(F[k]-(features[k]??0))**2,0)
+  const local=context&&entry.context?context.reduce((s,x,i)=>s+(x-entry.context[i])**2,0):0
+  const weight=age*Math.exp(-1.4*distance-.94*local)
+  votes+=(entry.dislike?-10:5)*weight;total+=weight;age*=.75
+ }
+ return votes/Math.max(1,total)
+}
 function rank(test){
  let S=stats.scene,F=S.features,base=quality(test,test)
  let looks=[...recipes,harmony(S.angle),...presets.slice(0,-1).map((p,i)=>({...p,kind:['night','gold','warm','bright','green','mono','sky','skin','gold','muted','warm','sky','green','night','mono','bright'][i]})),...custom]
@@ -81,8 +98,7 @@ function rank(test){
  let mono=p.sat===0,match=p.count?.32:F[p.kind]||0
  let desired=base.color<6?base.color:clamp(base.color*1.08+10,22,84)
  let pref=taste[tasteKey(p)]
- let similarity=pref?1-Object.keys(F).reduce((sum,k)=>sum+Math.abs(F[k]-pref[k]),0)/Object.keys(F).length:0
- let score=match*8+strength*.018+(pref?.dislike?-10:5)*similarity**3
+ let score=match*8+strength*.018+tasteScore(pref,F,sceneVector(vision))
  if(p.kind==='green'&&F.green>.5)score+=2
  if(p.kind==='skin')score+=F.skin*2
  if(p.kind==='bright')score-=3*(1-F.bright)

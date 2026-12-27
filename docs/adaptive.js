@@ -112,7 +112,8 @@ function createGrade(im,s){
   target=analyze(adaptivePixels(im,p,{...defaults,Intensity:100}))
  }
  p.pal=target.pal;p.result=target
- p.start=personalize(f.features)
+ p.context=sceneVector(vision)
+ p.start=personalize(f.features,p.context)
  p.key=JSON.stringify([...f.qs,...s.pal.flat().map(Math.round)])
  return p
 }
@@ -170,10 +171,21 @@ function adaptivePixels(img,p,a,offset=0,total=img.height){
 }
 let lessons=[]
 try{lessons=JSON.parse(localStorage.luminEdits||'[]')}catch{}
-function personalize(features){
+// Compare the subject separately from the light and palette. Older
+// examples have no context vector and keep their original weighting.
+function sceneVector(v){
+ if(!v)return null
+ const [person,,sky,green,water,lights]=v.counts
+ return [v.portrait?1:v.neural?unit(person*1.5):0,unit(v.dim||0),unit(sky*2.5),
+  unit(green*3.2),unit(water*4),unit(lights*12),v.tag.includes('Night')?1:0]
+}
+function personalize(features,context){
  let total=0,values={...defaults,Intensity:100},delta={}
  for(let e of lessons){
   let dist=features.reduce((sum,v,i)=>sum+(v-e.features[i])**2,0)
+  if(context&&e.context){
+   dist+=context.reduce((s,x,i)=>s+[.86,.3,.105,.18,.17,.09,.42][i]*(x-e.context[i])**2,0)
+  }
   let weight=Math.exp(-5*dist)
   if(weight<.06)continue
   total+=weight
@@ -187,7 +199,7 @@ function describeGrade(p){
  let light=change>4?'Lifted midtones':change< -4?'Softened bright midtones':'Kept the original brightness'
  let color=p.mono<.1?'kept neutral tones':p.face>.25?(vision?.faces?'protected skin tones':'protected warm tones'):p.result.chroma>stats.chroma+3?'boosted muted colors':'balanced individual hues'
  $('desc').textContent=light+', '+(spread>9?'deepened contrast':spread< -9?'softened contrast':'preserved contrast')+' and '+color+'.'
- $('profile').textContent=(p.start.total>.06?'Your saved edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
+ $('profile').textContent=(p.start.total>.06?'Your edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
  if($('decision'))$('decision').textContent=p.tried+' trials · '+(p.base.Intensity<=25?'Light touch':'Fitted to this photo')
  $('memory').textContent=lessons.length+' saved '+(lessons.length===1?'example':'examples')
  $('forget').hidden=!lessons.length
@@ -205,7 +217,7 @@ function wireTeaching(){
   let e=lessonFromEdit()
   let updated=[e,...lessons.filter(x=>x.key!==e.key)].slice(0,200)
   try{localStorage.luminEdits=JSON.stringify(updated)}catch{return notify('Allow browser storage to save edits.')}
-  lessons=updated;recentAnalysis.clear();current.start={values:{...adj},total:1};describeGrade(current)
+  lessons=updated;recentAnalysis.clear();current.start={values:{...adj},total:1};current.blendBase={...adj};oldLook=null;describeGrade(current);render()
   notify('Saved. Similar photos will use your adjustments.')
  }
  $('forget').onclick=()=>dialog('Clear edit history?','Remove all learned slider settings from this browser? Your reference looks and favorite films will stay.','','Clear history',async()=>{

@@ -1,7 +1,7 @@
 function lessonFromEdit(){
  const settings={}
  for(const k in adj)settings[k]=adj[k]-(current.base?.[k]??(k==='Intensity'?100:0))+(k==='Intensity'?100:0)
- return {key:current.key,features:current.features,settings}
+ return {key:current.key,features:current.features,context:sceneVector(vision),settings}
 }
 function saveLessons(updates){
  const keyed=new Map()
@@ -13,7 +13,7 @@ function saveLessons(updates){
 function rateLook(value){
  const key=tasteKey(current)
  if(value===0)delete taste[key]
- else taste[key]={...stats.scene.features,dislike:value<0}
+ else recordTaste(key,value<0)
  localStorage.luminTaste=JSON.stringify(taste);recentAnalysis.clear()
  $('prefer').textContent=value===1?'♥ Preferred':'♡ Prefer this'
  notify(value===1?'Preferred for similar photos.':value<0?'Less likely to be suggested.':'Rating removed.')
@@ -36,7 +36,8 @@ async function fitExamples(){
   const left=await readFile(before[i]),right=await readFile(after[i])
   if(Math.abs(Math.log(left.width*right.height/(left.height*right.width)))>.045)throw Error('The cropping differs for '+before[i].name+' and '+after[i].name+'. Use matching originals and edits.')
   const input=pixels(left,180),test=pixels(left,72),goal=pixels(right,72)
-  const e=await compute({type:'fitPair',token:-4,input,test,goal})
+  const [person,faces]=await Promise.all([personMap(input),detectFaces(input,-9).catch(()=>[])])
+  const e=await compute({type:'fitPair',token:-4,input,test,goal,person,faces})
   updates.push(e.lesson)
  }
  saveLessons(updates)

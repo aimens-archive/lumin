@@ -31,7 +31,7 @@ function optimize(p,im){
  const original=quality(im,im),[gamma,contrast,sat,temp]=vision.net
  const mono=p.mono,room=1-p.night*.83, [black,low,,mid,,high,white]=p.qs
  const dark=unit((67-low)/67)*room, hot=unit((high-176)/70)
- const portrait=p.face>.45||vision.faces>0||vision.neural&&vision.counts[0]>.1
+ const portrait=vision.portrait||(!vision.neural&&!vision.faces&&p.face>.45&&!p.night)
  const bright=1-p.keyLight*.8
  const target={
   mean:mix2(original.mean,124,.45*room*bright*p.signal),
@@ -107,7 +107,7 @@ function limitSetting(key,n){
 // Two independent interpretations retain the photo's fitted tone curve,
 // light maps, local hue measurements and learned corrections.
 function interpretations(p,im){
- const low=p.dark,soft=p.flat,skin=vision.faces||vision.tag==='Portrait',sat=p.mono
+ const low=p.dark,soft=p.flat,skin=vision.portrait,sat=p.mono
  const directions=[
   ['Film depth',{Contrast:10+7*soft,Blacks:-9,Shadows:-8+10*low,Highlights:-9,
       Warmth:(skin?4:7)*sat,Vibrance:10*sat,Clarity:skin?3:11,Vignette:16},1.85],

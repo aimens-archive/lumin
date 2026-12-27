@@ -62,7 +62,13 @@ self.onmessage=async({data:m})=>{
   }
   if(m.type==='regions'){
    const detected=inspectPhoto(m.thumb,m.stats,m.person,m.faces)
-   postMessage({type:'regions',token:m.token,vision:detected});return
+   let grade=null
+   if(m.auto){
+    vision=detected;stats=m.stats;lessons=m.lessons;mini=m.thumb;tiny=m.tiny
+    automatic=true;fx=initial();activeLut=null
+    grade=optimize(createGrade(m.thumb,m.stats),tiny)
+   }
+   postMessage({type:'regions',token:m.token,vision:detected,grade});return
   }
   if(m.type==='maps'){
    vision=m.vision;job++;step=null
@@ -79,7 +85,7 @@ self.onmessage=async({data:m})=>{
    postMessage({type:'rank',token:m.token,looks:rank(tiny).slice(0,6)});return
   }
   if(m.type==='fitPair'){
-   postMessage({type:m.type,token:m.token,lesson:fitPair(m.input,m.test,m.goal)});return
+   postMessage({type:m.type,token:m.token,lesson:fitPair(m.input,m.test,m.goal,m.person,m.faces)});return
   }
   if(m.type==='analysis'||m.type==='blind'){
    fx=initial();automatic=true;activeLut=null

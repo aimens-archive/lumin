@@ -19,7 +19,7 @@ function computeScene(V,s){
   for(let j=0;j<mask.length;j++)v+=mask[j]*V.Y[j]
   return v/Math.max(1,V.counts[i]*mask.length)
  })
- const subject=V.faces||V.neural&&human>.032
+ const subject=V.portrait
  const dim=subject?unit((means[7]-means[0]-12)/74):0
  const dusk=s.warm>22&&sky>.03&&s.mid<164
  const already=unit(1-Math.abs(121-s.mid)/55)*unit((s.hi-s.lo-135)/72)*unit(1-Math.abs(58-s.chroma)/74)
@@ -132,10 +132,10 @@ function finish(im,p,a=adj,offset=0,total=im.height,globalOnly=false,highPrecisi
 }
 // Fit supervised example targets by minimizing robust pixel error against
 // a paired retouch. The existing kernel regression interpolates these targets.
-function fitPair(input,test,goal){
+function fitPair(input,test,goal,person=null,faces=[]){
  mini=input;stats=analyze(input);stats.scene=scene(input,stats)
  fx=initial();automatic=true;activeLut=null;lessons=[]
- vision=inspectPhoto(input,stats,null);refBase=matchData(input)
+ vision=inspectPhoto(input,stats,person,faces);refBase=matchData(input)
  const p=optimize(createGrade(input,stats),test)
  const target=goal.data,from=test.data
  if(Math.abs(goal.width-test.width)>1||Math.abs(goal.height-test.height)>1)throw Error('Use matching edits of the same photo, each at least 72 pixels long.')
@@ -158,5 +158,5 @@ function fitPair(input,test,goal){
  }
  const settings={}
  for(let k in best)settings[k]=best[k]-p.base[k]+(k==='Intensity'?100:0)
- return {key:p.key,features:p.features,settings}
+ return {key:p.key,features:p.features,context:p.context,settings}
 }

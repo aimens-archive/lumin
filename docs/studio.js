@@ -59,6 +59,7 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
  const maps=im.cacheable?(im.regionData??=new Float32Array(d.length)):null
  const areas=im.cacheable?(im.areas??=new Float32Array(d.length/2)):null
  let amount=a.Intensity/100,reference=p.match?matchTable(p.match,refBase):null
+ const areasRGB=!globalOnly&&reference&&amount?regionCorrections(p,V):null
  const selected=fx.lab.local.map((v,i)=>[i,...v]).filter(a=>a.slice(1).some(Boolean))
  let zones=fx.zones.map((v,i)=>[i,v]).filter(([,v])=>v)
  if(!fx.lab.stock&&!selected.length&&!a.Clarity&&!reference&&!activeLut&&!zones.length&&!fx.Denoise&&!fx.Halation&&!fx.Diffusion&&!fx.Bloom&&!fx.Lens){
@@ -79,7 +80,7 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
   if(!globalOnly){
    let n=i/4,xx=(n%im.width+.5)/im.width,yy=((n/im.width|0)+offset+.5)/total
    let sample
-   if(!cached||zones.length||selected.length){
+   if(!cached||zones.length||selected.length||areasRGB){
     let x=clamp(xx*V.w-.5,0,V.w-1),z=clamp(yy*V.h-.5,0,V.h-1),l=x|0,u=z|0,j=u*V.w+l,k=j+(l<V.w-1),h=j+(u<V.h-1)*V.w,m=h+k-j
     sample=map=>interpolate(map,j,k,h,m,x-l,z-u)
    }
@@ -91,6 +92,14 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
     lift=(p.adaptive||maps)?sample(V.lift):0
     warm=sample(V.warmth);skinGuard=sample(V.guard)
     if(maps){areas[i/2]=warm;areas[i/2+1]=skinGuard;maps[i]=lift;maps[i+1]=delta;maps[i+2]=glow;maps[i+3]=light}
+   }
+   if(areasRGB){
+    const sky=sample(V.maps[2]),plants=sample(V.maps[3]),water=sample(V.maps[4])
+    const bg=unit(sample(V.maps[7])-skinGuard-sky-plants-water)
+    const shade=smooth((106-y)/88)*(1-skinGuard)
+    const scale=amount*smooth(y/32)*smooth((255-y)/38)
+    for(let c=0;c<3;c++)o[i+c]+=scale*(skinGuard*areasRGB[0][c]+sky*areasRGB[1][c]+plants*areasRGB[2][c]+water*areasRGB[3][c]+bg*areasRGB[4][c]+shade*areasRGB[5][c])
+    v=lum(o[i],o[i+1],o[i+2])
    }
    let correction=p.adaptive?amount*lift:0
    let heat=p.adaptive?amount*warm:0
@@ -163,6 +172,7 @@ function setScene(){
  $('mapPreview').value=''
  $('maskImage').hidden=true
  $('sceneName').textContent=vision.tag
+ if($('sceneChip'))$('sceneChip').textContent=vision.tag
  $('detect').textContent=(vision.faces?'Faces detected: '+vision.faces+'. ':'')+(vision.neural?'Person mask from MediaPipe. Other regions are estimated from color and position.':'Full person segmentation unavailable. Region masks use face, color and position estimates.')
  $('suggestion').textContent=vision.tip
  $('level').textContent=vision.angle?'Straighten '+vision.angle+'°':'No clear tilt detected'

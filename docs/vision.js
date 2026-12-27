@@ -85,11 +85,14 @@ function inspectPhoto(im,s,person,faces=[]){
   let weight=person?p:(Math.abs(y-s.scene.local[i])/80+skin)
   mass+=weight;cx+=u*weight;cy+=v*weight
  }
+ counts=refineMaps(maps,Y,w,h,!!person||!!faces.length)
  let [human,skin,sky,green,water,lights]=counts
  const waterside=water>.047&&sky>.04&&broadWater(maps[4],w,h)
  const nightLights=s.mid<75&&(lights>.005||(s.hi-s.mid>80&&s.scene.features.gold>.15&&sky>.04))
  let tag='Mixed light'
- if(faces.length||human>.105&&person)tag='Portrait'
+ // A distant pedestrian should not override the light of a street scene.
+ const portrait=faces.some(f=>f.size>Math.min(w,h)*.105)||!!person&&(human>.24||human>.13&&counts[8]>.014)
+ if(portrait)tag='Portrait'
  else if(nightLights)tag='Night lights'
  else if(waterside)tag='Waterside'
  else if(s.mid<72)tag='Low light'
@@ -103,7 +106,9 @@ function inspectPhoto(im,s,person,faces=[]){
  else if(tag==='Open sky'||tag==='Waterside')tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
  let radius=Math.max(1,Math.round(Math.min(w,h)/45))
  let glow=box(box(hot,w,h,radius),w,h,radius*2)
- return computeScene({maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person,net:inferPhoto(im)},s)
+ const V=computeScene({portrait,maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person,net:inferPhoto(im)},s)
+ V.areas=regionalProfile(im,V)
+ return V
 }
 function matchData(im){
  let d=im.data,ys=[],bins=Array.from({length:12},()=>[0,0,0,0]),texture=0,count=0
@@ -154,4 +159,72 @@ async function faceBoxes(im){
    return keep
   })
  }catch(e){console.warn('Face detector unavailable',e);return []}
+}
+
+// Suppress isolated patches of blue. Compare neighboring pixels against
+// the top edge and refine subject boundaries using the local light gradient.
+function refineMaps(maps,Y,w,h,subject){
+ const [people,skin,sky,green,water]=maps,reach=new Float32Array(Y.length)
+ for(let y=0;y<Math.min(h,Math.ceil(h*.67));y++){
+  for(let x=0;x<w;x++){
+   const i=y*w+x
+   const prev=y?Math.max(reach[i-w],x?reach[i-w-1]:0,x+1<w?reach[i-w+1]:0):1
+   reach[i]=Math.min(smooth(sky[i]*4),prev)
+  }
+  for(let x=1;x<w;x++){let i=y*w+x;reach[i]=Math.max(reach[i],Math.min(reach[i-1]*.99,sky[i]*3))}
+  for(let x=w-2;x>=0;x--){let i=y*w+x;reach[i]=Math.max(reach[i],Math.min(reach[i+1]*.99,sky[i]*3))}
+ }
+ const wide=broadWater(water,w,h),r=Math.max(1,Math.round(Math.min(w,h)/70))
+ const avg=box(Y,w,h,r),sq=box(Y.map(y=>y*y),w,h,r)
+ for(let i=0;i<Y.length;i++){
+  const texture=smooth((sq[i]-avg[i]*avg[i]-50)/880)
+  sky[i]*=(.19+.81*reach[i])*(1-.64*texture)
+  water[i]*=(wide?1:.55)*(1-.7*sky[i])*(1-.25*texture)
+  green[i]*=1-Math.max(sky[i],water[i])
+  if(subject)skin[i]*=.3+.7*Math.max(people[i],maps[8][i])
+ }
+ for(const k of subject?[0,1,2,4]:[2,4]){
+  const src=maps[k],mu=box(src,w,h,r),cov=box(src.map((m,i)=>m*Y[i]),w,h,r)
+  const a=cov.map((z,i)=>(z-mu[i]*avg[i])/(Math.max(0,sq[i]-avg[i]*avg[i])+120))
+  const aa=box(a,w,h,r),bb=box(mu.map((m,i)=>m-a[i]*avg[i]),w,h,r)
+  maps[k]=src.map((v,i)=>unit(.35*v+.65*(Y[i]*aa[i]+bb[i])))
+ }
+ maps[7]=maps[0].map(x=>1-x)
+ return maps.map(mask=>mask.reduce((s,x)=>s+x,0)/mask.length)
+}
+// Skin, sky, foliage, water, background and shadows. Store aggregate
+// luminance and two opponent-color channels, never the reference bitmap.
+function regionalProfile(im,V){
+ const sums=Array.from({length:6},()=>[0,0,0,0]),m=V.maps,w=new Float32Array(6)
+ for(let i=0;i<V.Y.length;i++){
+  const j=i*4,y=V.Y[i]
+  if(im.data[j+3]<100)continue
+  const red=im.data[j]-y,blue=im.data[j+2]-y
+  w[0]=V.guard[i];w[1]=m[2][i];w[2]=m[3][i];w[3]=m[4][i]
+  w[4]=unit(m[7][i]-w[0]-w[1]-w[2]-w[3])
+  w[5]=smooth((106-y)/88)*(1-w[0])
+  for(let k=0;k<6;k++){
+   const a=sums[k],weight=w[k]*w[k]
+   a[0]+=weight;a[1]+=weight*y;a[2]+=weight*red;a[3]+=weight*blue
+  }
+ }
+ return sums.map(([n,y,r,b])=>n?[n/V.Y.length,y/n,r/n,b/n]:[0,0,0,0])
+}
+function regionCorrections(p,V){
+ if(!p.areas||!V?.areas||p.parts?.areas===false)return null
+ return p.areas.map(([weight,y,r,b],i)=>{
+  const [n,Y,R,B]=V.areas[i]
+  const trust=smooth(Math.min(n,weight)/(i===0?.012:.035))
+  const t=p.parts?.tone===false?0:trust*(i===0?.1:.19)*clamp(y-Y,-55,55)
+  const c=p.parts?.color===false?0:trust*[.12,.5,.38,.46,.26,.33][i]
+  const red=c*clamp(r-R,-36,36),blue=c*clamp(b-B,-36,36)
+  return [red+t,t-(.299*red+.114*blue)/.587,blue+t]
+ })
+}
+function blendAreaProfiles(a,b){
+ if(!a)return b
+ return a.map((row,i)=>{
+  const add=b[i],w=row[0]+add[0]
+  return row.map((x,k)=>!k?w:w?(x*row[0]+add[k]*add[0])/w:0)
+ })
 }

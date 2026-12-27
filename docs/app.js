@@ -42,13 +42,14 @@ function choose(p){
  $('why').hidden=!!p.adaptive||!p.strength||!automatic
  $('prefer').hidden=p.adaptive||!p.strength
  $('prefer').textContent=taste[tasteKey(p)]&&!taste[tasteKey(p)].dislike?'♥ Preferred':'♡ Prefer this'
- if(p.strength&&!p.adaptive){
+ if(p.strength&&!p.adaptive&&p.metrics){
  const S=stats.scene,q=p.metrics
  let actions=[S.flat>.35?'Deepens local contrast':S.bias>12?'Lifts dim midtones':S.bias< -10?'Tames bright midtones':'Balances midtones',q.color>stats.chroma+5?'adds color depth':q.color<stats.chroma-4?'softens strong colors':'preserves color intensity']
  $('why').textContent=S.tag+' · '+actions.join(' and ')+'.'
  }
  current=p;syncAutoBadge();$('look').textContent=p.name;$('desc').textContent=p.count?'Learned from '+p.count+' reference'+(p.count===1?'':'s')+' · Saved in this browser':p.description
  if(p.adaptive)describeGrade(p)
+ if(p.areas&&p.parts?.areas!==false)$('desc').textContent+=' · Regional match'
  if($('feedback'))$('feedback').hidden=!!p.adaptive
  $('manage').hidden=!p.count
  if($('decision'))$('decision').hidden=!p.adaptive
@@ -128,7 +129,7 @@ function returnToAuto(){
 $('smart').onclick=()=>{if(picks.length)list(2);else returnToAuto()}
 $('prefer').onclick=()=>{
  recentAnalysis.clear();let key=tasteKey(current)
- if(taste[key]&&!taste[key].dislike)delete taste[key];else taste[key]=stats.scene.features
+ if(taste[key]&&!taste[key].dislike)delete taste[key];else recordTaste(key,false)
  try{localStorage.luminTaste=JSON.stringify(taste)}catch{notify('Preference saved for this session only.');return}
  $('prefer').textContent=taste[key]?'♥ Preferred':'♡ Prefer this'
  notify(taste[key]?'Preferred for photos with similar colors and light.':'Preference removed.')
@@ -151,16 +152,25 @@ function persist(arr){
  try{localStorage.luminLooks=JSON.stringify(arr);custom=arr}catch{throw Error('Allow browser storage to save your looks.')}
 }
 function learn(old){
- dialog(old?'Refine '+old.name:'Match a reference','Choose stills with a similar mood. Lumin matches brightness, hue ranges, saturation and estimated grain. Only the color profile is saved in this browser.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><fieldset class=parts><legend>Match</legend>'+['color','tone','grain'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+k+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
+ dialog(old?'Refine '+old.name:'Match a reference','Choose stills with a similar mood. Lumin can match skin, sky, foliage, water, background and shadows separately. Missing regions use the overall look. Only the color profile is saved in this browser.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><fieldset class=parts><legend>Match</legend>'+['color','tone','grain','areas'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+(k==='areas'?'Match regions':k)+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
  let name=old?old.name:$('nickname').value.trim()
  if(!name)throw Error('Give this look a name.')
  if(!old&&custom.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Name already used. Choose another or add references to that look.')
  let profile=old?JSON.parse(JSON.stringify(old)):{name,count:0,chroma:0,pal:Array.from({length:6},()=>[0,0,0])}
- profile.parts=Object.fromEntries(['tone','color','grain'].map(k=>[k,$('ref'+k).checked]))
- if(!Object.values(profile.parts).some(Boolean))throw Error('Select at least one property to match.')
+ profile.parts=Object.fromEntries(['tone','color','grain','areas'].map(k=>[k,$('ref'+k).checked]))
+ if(!['tone','color','grain'].some(k=>profile.parts[k]))throw Error('Select at least one property to match.')
  for(let f of Array.from($('refs').files)){
  let s,match
- try{let image=pixels(await readFile(f),400);s=analyze(image);match=matchData(image)}catch{throw Error('Unable to read '+f.name+'. Try a JPEG or PNG.')}
+ try{
+  const image=pixels(await readFile(f),300)
+  if(!image.data.some((v,i)=>i%4===3&&v>=100))throw Error('Transparent image')
+  s=analyze(image);s.scene=scene(image,s);match=matchData(image)
+  if(profile.parts.areas){
+   $('submit').textContent='Matching regions…'
+   const [person,faces]=await Promise.all([personMap(image),detectFaces(image,-12).catch(()=>[])])
+   profile.areas=blendAreaProfiles(profile.areas,inspectPhoto(image,s,person,faces).areas)
+  }
+ }catch{throw Error('Unable to read '+f.name+'. Try a JPEG or PNG.')}
  let n=++profile.count
  profile.match=profile.match?profile.match.map((v,i)=>v+(match[i]-v)/n):match
  profile.chroma+=(s.chroma-profile.chroma)/n

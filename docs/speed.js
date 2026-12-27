@@ -48,8 +48,9 @@ async function refineRegions(token,thumb,sceneStats){
  try{
   const [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,token)])
   if(token!==sequence||(!person&&!faces.length))return
-  const updated=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces})
-   .then(m=>m.vision,()=>inspectPhoto(thumb,sceneStats,person,faces))
+  const shouldFit=()=>automatic&&!historyList.length&&!future.length&&current===picks[0]&&current?.adaptive&&!sessionEdits.has(editingFile)
+  const {vision:updated,grade}=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces,tiny,lessons,auto:shouldFit()})
+   .catch(()=>({vision:inspectPhoto(thumb,sceneStats,person,faces)}))
   // Never change maps across strips of the same export.
   while(token===sequence&&(busy||batching||tracking.size))await new Promise(r=>setTimeout(r,100))
   if(token!==sequence)return
@@ -57,6 +58,13 @@ async function refineRegions(token,thumb,sceneStats){
   vision=updated
   if(recentAnalysis.has(editingFile)){const cached=recentAnalysis.get(editingFile);cached.vision=vision;cached.complete=true}
   if(automatic&&!historyList.length&&fx.Angle===defaultAngle&&!sessionEdits.has(editingFile))fx.Angle=autoAngle(vision)
+  if(grade&&shouldFit()){
+   const extra=picks.filter(p=>!p.adaptive)
+   picks=[grade,...interpretations(grade,tiny),...extra]
+   if(recentAnalysis.has(editingFile))recentAnalysis.get(editingFile).grade=grade
+   if(personal===2)list(2)
+   choose(grade)
+  }
   setScene();syncFx()
   if(mask){$('mapPreview').value=mask;$('mapPreview').onchange()}
   delete quickImage.regionData;delete quickImage.areas
