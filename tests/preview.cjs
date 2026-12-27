@@ -12,9 +12,8 @@ function scheduler(gpu) {
   let serial = 0, worker
   const listen = (type, fn) => { events[type] = fn }
   const context = vm.createContext({
-    document: { addEventListener: listen },
+    document: { addEventListener: listen, getElementById: key => controls[key] },
     window: { addEventListener: listen },
-    $: key => controls[key],
     requestAnimationFrame(fn) { frames.set(++serial, fn); return serial },
     cancelAnimationFrame(id) { frames.delete(id) },
     setTimeout(fn) { timers.set(++serial, fn); return serial },
@@ -34,6 +33,7 @@ function scheduler(gpu) {
     batching: false, current: {}, activeLut: null
   })
   vm.runInContext(read('speed'), context)
+  context.$ = key => controls[key]
   context.startPainter({})
   const down = () => events.pointerdown({target: {closest: () => true}, pointerId: 1})
   const up = () => events.pointerup({pointerId: 1})

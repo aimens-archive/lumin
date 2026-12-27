@@ -73,7 +73,7 @@ function plotFrame(image){
  let c=$('photo');paint(c,image);updateHistogram(image)
  if(fx.Angle){let rotated=rotateCanvas(c);c.getContext('2d').drawImage(rotated,0,0)}
 }
-const liveCanvas=$('livePreview')
+const liveCanvas=document.getElementById('livePreview')
 let liveGPU,liveShown=false,refining=false,settled=0,lastScope=0,scopeBusy=false
 const tracking=new Set()
 function displayLive(visible){
