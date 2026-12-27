@@ -29,6 +29,7 @@ function suite(){
  const street=(x,y)=>y<.32?[35,62,95]:x<.42?[22,48,80]:y<.49?[218,136,50]:[35,24,16]
  setup(street,(x,y)=>x>.43&&x<.63&&y>.44)
  assert.equal(vision.tag,'Night lights')
+ assert.match(vision.tip,/reflections/)
  const night=sceneVector(vision)
  setup((x,y)=>x<.5?[70,47,35]:[230,200,145],x=>x<.5)
  assert.equal(vision.tag,'Backlit portrait')

@@ -34,8 +34,8 @@ Run the engine tests with `node --test tests/*.cjs` on Node.js 22 or newer. For 
 
 ```sh
 npm install --no-save --ignore-scripts playwright@1.56.1
-npx playwright install chromium
-bash scripts/check.sh
+npx playwright install chromium webkit
+CHECK_WEBKIT=1 bash scripts/check.sh
 ```
 
 To refit the correction model from the included measurements, install NumPy and scikit-learn and run `python3 training/train.py`. [The extraction script](training/extract.py) documents how to rebuild the measurements from the credited revisions.

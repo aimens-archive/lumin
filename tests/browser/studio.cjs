@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const { chromium } = require('playwright')
+const { chromium, webkit } = require('playwright')
 
 async function run() {
-  const browser = await chromium.launch({
+  const safariEngine = process.env.BROWSER === 'webkit'
+  console.log(safariEngine ? 'WebKit' : 'Chromium')
+  const browser = safariEngine ? await webkit.launch() : await chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined,
     args: ['--enable-unsafe-swiftshader']
   })

@@ -88,6 +88,8 @@ function buildTone(f,exposure,contrast){
 }
 function createGrade(im,s){
  let f=signature(im,s),mid=s.mid
+ // Warm lights can look like skin. Reserve extra fill for likely subjects.
+ if(vision?.neural&&!vision.portrait&&!vision.faces)f.faceLift*=unit(vision.counts[8]*30)
  let exposure=clamp((122-mid)*.36,-21,39)*(1-f.night*.76)*(1-f.key*.64)
  let contrast=(3+13*f.flat)*(1-.5*f.grain)
  let vibrance=f.mono*clamp((76-s.chroma)/155,.04,.38)

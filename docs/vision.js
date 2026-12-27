@@ -85,7 +85,7 @@ function inspectPhoto(im,s,person,faces=[]){
   hot[i]=smooth((y-165)/82)
   let values=[p,skin*(person?.28+.72*p:1),sky,(1-p)*green,water,hot[i],p*(1-skin)*smooth((v-.23)*6),1-p,faces.length?face:skin*p]
   for(let k=0;k<maps.length;k++){maps[k][i]=values[k];counts[k]+=values[k]/n}
-  let weight=person?p:(Math.abs(y-s.scene.local[i])/80+skin)
+  let weight=person?p:face
   mass+=weight;cx+=u*weight;cy+=v*weight
  }
  counts=refineMaps(maps,Y,w,h,!!person||!!faces.length)
@@ -104,7 +104,7 @@ function inspectPhoto(im,s,person,faces=[]){
  else if(sky>.085)tag='Open sky'
  else if(s.scene.flat>.5)tag='Soft light'
  let angle=horizon(Y,w,h),tip='Use the grid to check verticals and keep important details away from the edges.'
- if(mass&&human>.04&&(person||faces.length))tip=cx/mass<.25?'The person is close to the left edge. Leave a little space on that side.':cx/mass>.75?'The person is close to the right edge. Leave space on that side.':'Keep an eye near the upper grid line and leave room in the direction of the gaze.'
+ if(portrait&&mass&&human>.04)tip=cx/mass<.25?'The person is close to the left edge. Leave a little space on that side.':cx/mass>.75?'The person is close to the right edge. Leave space on that side.':'Keep an eye near the upper grid line and leave room in the direction of the gaze.'
  else if(tag==='Night lights')tip='Keep bright lights away from the edges and check reflections in the shadows.'
  else if(tag==='Open sky'||tag==='Waterside')tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
  let radius=Math.max(1,Math.round(Math.min(w,h)/45))
