@@ -1,0 +1,135 @@
+function inferPhoto(im){
+ let d=im.data,hist=new Uint32Array(256),n=0,m=0,sq=0,chroma=0,R=0,G=0,B=0,dark=0,bright=0
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]<100)continue
+  let r=d[i],g=d[i+1],b=d[i+2],y=lum(r,g,b);hist[Math.round(y)]++;n++;m+=y;sq+=y*y
+  R+=r-y;G+=g-y;B+=b-y;chroma+=Math.max(r,g,b)-Math.min(r,g,b);dark+=y<16.575;bright+=y>239.7
+ }
+ let q=t=>{let a=0;return hist.findIndex(v=>(a+=v)>=t*n)/255}
+ let features=[q(.05),q(.25),q(.5),q(.75),q(.95),Math.sqrt(Math.max(0,sq/n-(m/n)**2))/255,...[chroma,R,G,B].map(x=>x/n/255),dark/n,bright/n]
+ let v=features.map((x,i)=>clamp((x-colorNet.mu[i])/colorNet.sd[i],-3,3))
+ for(let k=0;k<3;k++)v=colorNet.b[k].map((b,j)=>{let z=v.reduce((total,x,i)=>total+x*colorNet.w[k][i][j],b);return k===2?clamp(z,-.65,.65):Math.tanh(z)})
+ return v
+}
+let segmenter,segmentQueue=Promise.resolve()
+function personMap(im){
+ let task=segmentQueue.then(async()=>{
+  let c=document.createElement('canvas');paint(c,im)
+  if(!segmenter){
+   if(!document.createElement('canvas').getContext('webgl2'))throw Error('WebGL unavailable')
+   if(!window.SelfieSegmentation)await loadScript('vendor/person/selfie_segmentation.js')
+   segmenter=new SelfieSegmentation({locateFile:f=>new URL('vendor/person/'+f,document.baseURI).href})
+   segmenter.setOptions({modelSelection:0})
+  }
+  let result
+  segmenter.onResults(r=>{
+   let ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(r.segmentationMask,0,0,c.width,c.height)
+   let data=ctx.getImageData(0,0,c.width,c.height).data
+   result=Float32Array.from({length:c.width*c.height},(_,i)=>data[4*i]/255)
+  })
+  await segmenter.send({image:c});return result
+ })
+ segmentQueue=task.catch(()=>{segmenter=null})
+ return Promise.race([task,new Promise(resolve=>setTimeout(()=>resolve(null),7500))]).catch(()=>null)
+}
+function horizon(Y,w,h){
+ let best=0,deg=0,total=0
+ if(w<30||h<20)return 0
+ for(let a=-16;a<=16;a++){
+  let slope=Math.tan(a*Math.PI/360),peak=0
+  for(let y=Math.floor(h*.18);y<h*.83;y++){
+   let sum=0
+   for(let x=1;x<w-1;x+=2){
+    let j=Math.round(y+(x-w/2)*slope)*w+x
+    if(j<w||j>=Y.length-w)continue
+    sum+=clamp(Math.abs(Y[j+w]-Y[j-w])-.65*Math.abs(Y[j+1]-Y[j-1]),0,55)
+   }
+   peak=Math.max(sum,peak)
+  }
+  total+=peak
+  if(peak>best){best=peak;deg=-a/2}
+ }
+ return best>w*5&&best>total/33*1.32?deg:0
+}
+const regions=['Person','Skin','Sky','Foliage','Water','Lights','Clothing','Background','Face']
+function inspectPhoto(im,s,person,faces=[]){
+ const {width:w,height:h,data:d}=im,n=w*h
+ let maps=regions.map(()=>new Float32Array(n)),Y=new Float32Array(n),hot=new Float32Array(n)
+ let counts=maps.map(()=>0),cx=0,cy=0,mass=0
+ for(let i=0;i<n;i++){
+  let u=(i%w+.5)/w,v=(Math.floor(i/w)+.5)/h,j=i*4,r=d[j],g=d[j+1],b=d[j+2],y=Y[i]=lum(r,g,b)
+  let skin=complexion(r,g,b),p=person?smooth((person[i]-.12)/.76):skin*.48,face=0
+  for(let f of faces){
+   let dx=(i%w-f.cx)/f.size,dy=(Math.floor(i/w)-f.cy)/f.size
+   face=Math.max(face,smooth((1.07-Math.hypot(dx*1.62,dy*1.3))/.35))
+   if(!person)p=Math.max(p,smooth((dy-.38)*3)*smooth((1.42-Math.abs(dx))/.55)*smooth(4-dy))
+  }
+  p=Math.max(p,face);skin=Math.max(skin,face*.85)
+  let blue=smooth((b-r+6)/40)*smooth((b-g+22)/34),green=smooth((g-r+4)/29)*smooth((g-b)/28)
+  let sky=(1-p)*smooth((.64-v)/.34)*Math.max(blue,smooth((y-162)/67)*.75)*(1-green)
+  let water=(1-p)*smooth((v-.42)/.27)*blue*smooth((g-r+8)/40)
+  hot[i]=smooth((y-165)/82)
+  let values=[p,skin*(person?.28+.72*p:1),sky,(1-p)*green,water,hot[i],p*(1-skin)*smooth((v-.23)*6),1-p,faces.length?face:skin*p]
+  for(let k=0;k<maps.length;k++){maps[k][i]=values[k];counts[k]+=values[k]/n}
+  let weight=person?p:(Math.abs(y-s.scene.local[i])/80+skin)
+  mass+=weight;cx+=u*weight;cy+=v*weight
+ }
+ let [human,skin,sky,green,water,lights]=counts
+ let tag=faces.length||human>.105&&person?'Portrait':s.mid<75&&lights>.005?'Night lights':water>.047&&sky>.04?'Waterside':green>.11?'Green landscape':s.warm>33&&lights>.025?'Golden light':sky>.085?'Open sky':s.mid<72?'Low light':s.scene.flat>.5?'Soft light':'Mixed light'
+ let angle=horizon(Y,w,h),tip='Use the grid to check verticals and keep important details away from the edges.'
+ if(mass&&human>.04&&(person||faces.length))tip=cx/mass<.25?'The person is close to the left edge. Leave a little space on that side.':cx/mass>.75?'The person is close to the right edge. Leave space on that side.':'Keep an eye near the upper grid line and leave room in the direction of the gaze.'
+ else if(sky>.05||water>.03)tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
+ let radius=Math.max(1,Math.round(Math.min(w,h)/45))
+ let glow=box(box(hot,w,h,radius),w,h,radius*2)
+ return computeScene({maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person,net:inferPhoto(im)},s)
+}
+function matchData(im){
+ let d=im.data,ys=[],bins=Array.from({length:12},()=>[0,0,0,0]),texture=0,count=0
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]<100)continue
+  let r=d[i],g=d[i+1],b=d[i+2],y=lum(r,g,b),angle=Math.atan2(.866*(g-b),r-(g+b)/2),k=(Math.round(angle*6/Math.PI)+12)%12,c=Math.max(r,g,b)-Math.min(r,g,b)
+  ys.push(y)
+  if(c>15){let t=bins[k];t[0]++;t[1]+=c;t[2]+=Math.cos(angle);t[3]+=Math.sin(angle)}
+  if(i>=8&&i/4%im.width>1){let a=lum(d[i-4],d[i-3],d[i-2]),b2=lum(d[i-8],d[i-7],d[i-6]);if(Math.abs(y-b2)<6&&Math.abs(y-a)<14){texture+=Math.abs(y-2*a+b2);count++}}
+ }
+ ys.sort((a,b)=>a-b)
+ return [...Array.from({length:17},(_,i)=>ys[Math.round((ys.length-1)*i/16)]),...bins.flatMap(([n,c,x,y])=>[n/ys.length,c/(n||1),x/(n||1),y/(n||1)]),texture/(count||1)]
+}
+function matchTable(ref,src){
+ let table=[]
+ for(let y=0;y<256;y++){
+  let j=1;while(j<16&&src[j]<y)j++
+  table.push(mix2(ref[j-1],ref[j],unit((y-src[j-1])/Math.max(1,src[j]-src[j-1]))))
+ }
+ return {table,colors:Array.from({length:12},(_,k)=>{
+  let i=17+4*k,w=smooth(Math.min(ref[i],src[i])*60)
+  let t=Math.atan2(ref[i+3],ref[i+2])-Math.atan2(src[i+3],src[i+2])
+  return [1+w*clamp(ref[i+1]/Math.max(1,src[i+1])-1,-.5,.7),clamp(Math.sin(t),-.26,.26)*w]
+ })}
+}
+let faceModel
+async function faceBoxes(im){
+ try{
+  if(typeof tf==='undefined')await loadScript('vendor/tf.min.js')
+  if(!faceModel)faceModel=(async()=>{await tf.setBackend('cpu');await tf.ready();return tf.loadGraphModel('vendor/blazeface.json')})()
+  let net=await faceModel,c=typeof document==='undefined'?new OffscreenCanvas(1,1):document.createElement('canvas'),dim=Math.max(im.width,im.height),ox=Math.floor((dim-im.width)/2),oy=Math.floor((dim-im.height)/2)
+  c.width=c.height=dim;c.getContext('2d').putImageData(im,ox,oy)
+  return tf.tidy(()=>{
+   let input=tf.image.resizeBilinear(tf.browser.fromPixels(c.getContext('2d').getImageData(0,0,dim,dim)),[256,256]).toFloat().div(127.5).sub(1).expandDims()
+   let outputs=net.predict(input),boxes=[]
+   for(let count of [512,384]){
+    let logits=outputs.find(t=>t.size===count).dataSync(),coord=outputs.find(t=>t.size===count*16).dataSync()
+    let grid=count===512?16:8,per=count===512?2:6
+    for(let i=0;i<count;i++){
+     if(logits[i]<.75)continue
+     let idx=Math.floor(i/per),cx=((idx%grid+.5)/grid+coord[i*16]/256)*dim-ox,cy=((Math.floor(idx/grid)+.5)/grid+coord[i*16+1]/256)*dim-oy
+     let size=coord[i*16+2]*dim/256
+     if(size>5&&cx>=0&&cy>=0&&cx<im.width&&cy<im.height)boxes.push({cx,cy,size,score:logits[i]})
+    }
+   }
+   let keep=[]
+   for(let b of boxes.sort((a,b)=>b.score-a.score))if(keep.length<10&&!keep.some(a=>Math.hypot(a.cx-b.cx,a.cy-b.cy)<.6*a.size))keep.push(b)
+   return keep
+  })
+ }catch(e){console.warn('Face detector unavailable',e);return []}
+}

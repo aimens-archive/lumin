@@ -1,0 +1,146 @@
+// Stream a 16-bit RGB(A) PNG in horizontal strips. This avoids a second
+// full-size canvas and the 16-megapixel canvas ceiling on some phones.
+const crcTable=Uint32Array.from({length:256},(_,i)=>{
+ let x=i;for(let j=0;j<8;j++)x=(x&1)?0xedb88320^(x>>>1):x>>>1
+ return x>>>0
+})
+function pngChunk(type,data){
+ const out=new Uint8Array(data.length+12),view=new DataView(out.buffer)
+ view.setUint32(0,data.length)
+ for(let i=0;i<4;i++)out[i+4]=type.charCodeAt(i)
+ out.set(data,8)
+ let crc=0xffffffff
+ for(let i=4;i<data.length+8;i++)crc=crcTable[(crc^out[i])&255]^(crc>>>8)
+ view.setUint32(data.length+8,(crc^0xffffffff)>>>0)
+ return out
+}
+function pngStream(w,h){
+ const head=new Uint8Array(13),v=new DataView(head.buffer)
+ v.setUint32(0,w);v.setUint32(4,h);head[8]=16;head[9]=6
+ let chunks=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',head),pngChunk('sRGB',new Uint8Array([0]))]
+ const encoder=new CompressionStream('deflate'),sink=encoder.writable.getWriter()
+ const done=encoder.readable.pipeTo(new WritableStream({write(bytes){chunks.push(pngChunk('IDAT',bytes))}}))
+ return {
+  async write(pixels,rows){
+   const bytes=new Uint8Array(rows*(1+w*8))
+   let j=0,k=0
+   for(let y=0;y<rows;y++){
+    bytes[k++]=1
+    for(let i=0;i<w*4;i++){
+     const value=Math.round(clamp(pixels[j])*257)
+     const prev=i>=4?Math.round(clamp(pixels[j-4])*257):0
+     bytes[k++]=(value>>8)-(prev>>8);bytes[k++]=(value&255)-(prev&255);j++
+    }
+   }
+   await sink.write(bytes)
+  },
+  async close(){
+   await sink.close();await done
+   chunks.push(pngChunk('IEND',new Uint8Array()))
+   return new Blob(chunks,{type:'image/png'})
+  }
+ }
+}
+function rawStrip(img,w,h,start,count){
+ const data=new Float32Array(w*count*4),src=img.sensor
+ for(let y=0,i=0;y<count;y++)for(let x=0;x<w;x++){
+  const ix=Math.floor((x+.5)*img.width/w),iy=Math.floor((start+y+.5)*img.height/h)
+  const j=(iy*img.width+ix)*src.channels
+  data[i++]=src.data[j]/257;data[i++]=src.data[j+1]/257;data[i++]=src.data[j+2]/257;data[i++]=255
+ }
+ return {data,width:w,height:count}
+}
+async function print16(img,w,h){
+ const png=pngStream(w,h),c=document.createElement('canvas')
+ c.width=w
+ const ctx=c.getContext('2d',{willReadFrequently:true})
+ if(!ctx)throw Error('Canvas unavailable')
+ const [a,z]=rotation(w,h),co=Math.cos(a)/z,si=Math.sin(a)/z
+ const pointY=(x,y)=>-si*(x-w/2)+co*(y-h/2)+h/2
+ const step=Math.max(16,Math.floor(420000/w))
+ try{
+  for(let y=0;y<h;y+=step){
+   let rows=Math.min(step,h-y),start=y,end=y+rows
+   if(a){
+    start=Math.max(0,Math.floor(Math.min(pointY(0,y),pointY(w,y)))-1)
+    end=Math.min(h,Math.ceil(Math.max(pointY(0,end),pointY(w,end)))+1)
+   }
+   let part
+   if(img.sensor)part=rawStrip(img,w,h,start,end-start)
+   else{
+    c.height=end-start;ctx.drawImage(img,0,-start,w,h)
+    part=ctx.getImageData(0,0,w,end-start)
+   }
+   let result=(await exportPart(part,start,h,true)).data
+   if(a){
+    let rotated=new Float32Array(rows*w*4)
+    for(let row=0,i=0;row<rows;row++)for(let x=0;x<w;x++){
+     let sx=clamp(co*(x+.5-w/2)+si*(row+y+.5-h/2)+w/2-.5,0,w-1)
+     let sy=clamp(pointY(x+.5,row+y+.5)-start-.5,0,end-start-1)
+     let left=sx|0,top=sy|0,next=Math.min(w-1,left+1)
+     let low=Math.min(end-start-1,top+1)
+     for(let k=0;k<4;k++)rotated[i++]=interpolate(result,(top*w+left)*4+k,(top*w+next)*4+k,(low*w+left)*4+k,(low*w+next)*4+k,sx-left,sy-top)
+    }
+    result=rotated
+   }
+   await png.write(result,rows)
+   if(typeof document!=='undefined'&&$('submit'))$('submit').textContent='Rendering '+Math.round((y+rows)/h*100)+'%'
+  }
+  return await png.close()
+ }finally{c.width=1}
+}
+async function exportPhoto(){
+ if(!source)return notify('Open a photo first.')
+ const mobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+ const full=Math.max(source.width,source.height)
+ let W,H
+ function configure(){
+  const high=$('format').value==='png16'
+  const scale=!high&&mobile?Math.min(1,Math.sqrt(16000000/(source.width*source.height)),8192/full):1
+  W=Math.max(1,Math.floor(source.width*scale));H=Math.max(1,Math.floor(source.height*scale))
+  const length=Math.max(W,H),select=$('outputSize')
+  select.replaceChildren(new Option('Maximum · '+length+' px','0'))
+  for(let n of [3072,2048,1350,1080])if(n<length)select.add(new Option(n+' px',n))
+  select.onchange=()=>{
+   const ratio=+select.value/length||1
+   $('info').textContent=Math.max(1,Math.round(W*ratio))+' × '+Math.max(1,Math.round(H*ratio))+' pixels'+(scale<1?' · Choose 16-bit PNG for full dimensions':high?' · High precision, larger file':'')
+  }
+  select.onchange()
+ }
+ const allow16=typeof CompressionStream==='function'&&typeof WritableStream==='function'
+ dialog('Export photo','','<label>Format<select id=format><option value=jpeg>JPEG · High quality</option><option value=png>PNG · 8-bit</option>'+(allow16?'<option value=png16>PNG · 16-bit, full dimensions</option>':'')+'<option value=webp>WebP</option></select></label><label>Long edge<select id=outputSize></select></label>',mobile?'Prepare photo':'Download photo',async()=>{
+  const type=$('format').value,scale=+$('outputSize').value/Math.max(W,H)||1
+  const w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale))
+  const c=document.createElement('canvas')
+  try{
+   let blob
+   if(type==='png16')blob=await print16(source,w,h)
+   else{
+    c.width=w;c.height=h
+    const ctx=c.getContext('2d',{willReadFrequently:true})
+    ctx.drawImage(source,0,0,w,h)
+    for(let i=0;i<h;i+=192){
+     let part=ctx.getImageData(0,i,w,Math.min(192,h-i))
+     ctx.putImageData(await exportPart(part,i,h),0,i)
+     $('submit').textContent='Rendering '+Math.round((i+part.height)*100/h)+'%'
+     await new Promise(r=>setTimeout(r,0))
+    }
+    blob=await new Promise(resolve=>rotateCanvas(c).toBlob(resolve,'image/'+type,.96))
+   }
+   if(!blob)throw Error()
+   let a=document.createElement('a')
+   a.href=URL.createObjectURL(blob)
+   a.download=$('filename').textContent.replace(/\.[^.]+$/,'')+'-lumin.'+blob.type.split('/')[1]
+   const file=new File([blob],a.download,{type:blob.type})
+   if(mobile&&navigator.canShare?.({files:[file]})){
+    setTimeout(()=>{
+     dialog('Photo ready','Tap Share, then choose Save Image to keep a copy in Photos.','<button type="button" id="sharePic">Share</button>','Download instead',async()=>{a.click();learnedExport()})
+     $('sharePic').onclick=async()=>{try{await navigator.share({files:[file]});learnedExport();$('modal').close()}catch(e){if(e.name!=='AbortError')$('info').textContent='Sharing unavailable. Use Download instead.'}}
+     $('modal').addEventListener('close',()=>setTimeout(()=>URL.revokeObjectURL(a.href),30000),{once:true})
+    },50)
+   }else{a.click();learnedExport();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+  }catch{throw Error('Export failed. Try a smaller size or JPEG.')}finally{c.width=0;render()}
+ })
+ $('format').onchange=configure;configure()
+}
+$('save').onclick=exportPhoto

@@ -1,0 +1,156 @@
+#phoneDock{display:none}
+body.phoneMode{
+  height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;
+  display:grid;grid-template-rows:auto minmax(0,1fr);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background:#101112;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+  --panel:154px;--bar:64px
+}
+.phoneMode header{height:54px;padding:0 12px;gap:5px}
+.phoneMode .brand{font-size:20px;gap:6px}
+.phoneMode #upload,.phoneMode #save{height:40px;font-size:14px;padding:0 12px}
+.phoneMode #upload span,.phoneMode #save svg,.phoneMode #fileInfo,.phoneMode header .rule{display:none}
+.phoneMode #upload svg{width:21px;height:21px}
+.phoneMode #upload{padding:0;width:40px;background:transparent;border:0;margin-left:4px}
+.phoneMode #undo,.phoneMode #redo{font-size:24px;width:34px;height:42px;padding:0}
+.phoneMode main{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);margin:0;min-height:0;min-width:0}
+.phoneMode section{position:static;align-self:stretch;padding:0;display:flex;flex-direction:column;min-height:0;min-width:0}
+.phoneMode .tools{padding:0 8px;flex:none;height:46px;margin:0;background:#111214;display:flex;justify-content:space-between}
+.phoneMode .tools .plain{font-size:13px;padding:0 5px;min-width:34px;min-height:38px;gap:6px}
+.phoneMode .tools #zoomTools{display:none}
+.phoneMode #mobileAuto{display:flex}
+.phoneMode #stage{padding:0}
+.phoneMode #busyNote{left:12px}
+.phoneMode .tools #mobileAuto svg{width:17px}
+.phoneMode #stage #exitZoom{right:calc(12px + env(safe-area-inset-right))}
+.phoneMode #maskImage{max-height:none!important;margin:0!important}
+.phoneMode #phoneLooks .tabs{height:100%}
+.phoneMode .tabs #smart svg{display:none}
+.phoneMode #phoneLooks .tabs #learn{font-size:13px;padding:0 8px;gap:5px}
+.phoneMode #phoneLooks #learn svg{width:16px}
+.phoneMode #phoneLooks #strip button{min-height:0}
+.phoneMode #phoneLooks #strip{height:100%;padding-top:5px}
+.phoneMode #phoneLooks #strip p{margin:0}
+.phoneMode #phoneChoice button,.phoneMode #phoneNav button{min-height:0}
+.phoneMode #phoneRange input[type=range]{background-size:100% 4px!important}
+.phoneMode #phoneRange input[type=range]::-webkit-slider-thumb{height:24px;width:24px}
+.phoneMode #phoneRange input[type=range]::-moz-range-thumb{height:24px;width:24px}
+.phoneMode #phoneMore .flex{flex-wrap:wrap}
+.phoneMode #phoneMore #direction{gap:7px}
+.phoneMode #phoneMore #direction button{min-height:42px}
+.phoneMode #phoneMore #direction button svg{display:none}
+.phoneMode #phoneDock{--pad:12px}
+.phoneMode #phoneDock #phoneNav button{border-radius:0}
+.phoneMode #phoneMore #queue button{min-height:32px}
+.phoneMode #phoneLooks #strip .active:after{top:5px;right:5px}
+.phoneMode header .actions{gap:1px}
+.phoneMode #save{margin-left:6px}
+.phoneMode .brand{letter-spacing:-.7px;gap:9px}
+.phoneMode .logo{gap:2px}
+.phoneMode .logo i{height:19px;width:4px}
+.phoneMode .tools strong{font-size:13px;color:#c0c2c5;max-width:38vw}
+.phoneMode .tools .flex{gap:5px}
+.phoneMode #queue{justify-content:center;flex:none;margin:0 0 6px}
+.phoneMode #queue button{font-size:13px;padding:7px 10px}
+.phoneMode #stage:not(.zoom){flex:1;min-height:0;height:auto;border-radius:0;background:#090a0b}
+.phoneMode #stage canvas{object-fit:contain}
+.phoneMode #stage.zoom{position:fixed;inset:0;height:100dvh;z-index:99;width:100vw;border-radius:0}
+.phoneMode #stage #exitZoom{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:4}
+.phoneMode #maskImage{max-height:none!important;margin:0!important;pointer-events:none}
+.phoneMode #phoneDock{display:grid;grid-template-rows:var(--panel) auto;min-width:0;min-height:0;background:#18191b;border-top:1px solid #303133}
+#phoneMain{min-width:0;min-height:0;overflow:hidden}
+#phoneNav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid #323336;padding:0 4px env(safe-area-inset-bottom);background:#131416}
+#phoneNav button{height:var(--bar);flex-direction:column;gap:5px;font-size:12px;background:transparent;padding:0;border:none;border-radius:0;color:#adb0b5}
+#phoneNav svg{width:22px;height:22px}
+#phoneNav button[aria-pressed=true]{color:var(--a);font-weight:600;box-shadow:inset 0 2px var(--a);background:linear-gradient(#d4fa9110,transparent)}
+#phoneDock button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#phoneSliders{height:100%;position:relative;display:grid;grid-template-rows:48px 1fr;padding:6px 0}
+#phoneChoice{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:0 12px;scrollbar-width:none;overscroll-behavior-x:contain;min-width:0}
+#phoneChoice button{border-radius:20px;padding:0 15px;height:36px;flex:none;color:#d1d2d5;background:#252629;border:1px solid #37383a;font-size:14px}
+#phoneChoice button[aria-pressed=true]{color:#171b12;background:var(--a);border-color:var(--a);font-weight:600}
+#phoneReadout{position:relative;min-width:0;display:flex;align-items:center;padding:0 53px}
+#phoneRange{width:100%;min-width:0}
+#phoneRange label{display:block;margin:0;width:100%;font-size:14px}
+#phoneRange .row{height:30px;justify-content:center;gap:10px}
+#phoneRange output{font-size:15px;font-weight:600;color:var(--a);font-variant-numeric:tabular-nums}
+#phoneRange input[type=range]{height:48px;touch-action:none;margin:0;width:100%;--fill:var(--a)!important;background-size:100% 4px}
+#phoneRange input::-webkit-slider-thumb{width:25px;height:25px;background:#f8faf6;box-shadow:0 1px 6px #0008}
+#phoneRange input::-moz-range-thumb{width:25px;height:25px}
+#phoneReset{position:absolute;right:7px;top:calc(50% - 43px);height:38px;width:42px}
+#nudge{position:absolute;display:flex;justify-content:space-between;left:5px;right:5px;top:calc(50% + 17px);pointer-events:none}
+#nudge button{width:44px;height:44px;font-size:23px;font-weight:400;background:none;border:0;padding:0;pointer-events:auto}
+#phoneLooks{height:100%;display:grid;grid-template-rows:48px minmax(0,1fr)}
+#phoneLooks .tabs{margin:0;padding:0 12px;border:none;gap:4px}
+#phoneLooks .tabs .flex{gap:10px}
+#phoneLooks .tab{font-size:14px;margin:0;min-height:40px}
+#phoneLooks .tab:after{bottom:1px}
+#phoneLooks #learn{font-size:13px;padding:0 9px;height:35px}
+#phoneLooks .nav,#phoneLooks #strip small{display:none}
+#phoneLooks #strip{padding:4px 12px 8px;gap:10px;scroll-padding:12px;scrollbar-width:none;min-height:0;align-items:stretch}
+#phoneLooks #strip button{flex:0 0 103px;min-width:0;height:100%}
+#phoneLooks #strip canvas{height:calc(100% - 23px);margin-bottom:5px;aspect-ratio:auto}
+#phoneLooks #strip span{font-size:13px}
+#phoneMore{height:100%;overflow:auto;overscroll-behavior:contain;padding:0 15px 18px}
+#phoneDock[data-mode=More]{grid-template-rows:min(38dvh,330px) auto}
+#phoneMore aside{display:block;padding:0;min-height:0;border:none}
+#phoneMore #phoneActions{display:flex;gap:8px;margin:10px 0 16px}
+#phoneMore #direction{margin:12px 0 6px}
+#phoneMore #prompt{font-size:16px}
+#phoneMore #panels,#phoneMore #scopes,#phoneMore #controls,#phoneMore #strength,#phoneMore label:has(input[type=range]),#phoneMore #mapPreview,#phoneMore #extras>h2:first-child{display:none}
+#phoneMore aside,#phoneMore #inspector{overflow:visible;display:block;min-width:0;padding:0;border:0}
+#phoneMore #resetRow{margin-top:14px}
+#phoneMore #gradeInfo{padding-top:4px}
+#phoneMore #toolbox{margin-top:14px}
+#phoneMore #filmStock{font-size:16px}
+#phoneMore #toolbox summary{padding:12px 0}
+#phoneMore #duel{margin-top:9px}
+#phoneMore #toolbox select{font-size:16px}
+#phoneMore #teaching:has(#teach){margin-bottom:12px}
+.phoneMode #toast{bottom:calc(14px + env(safe-area-inset-bottom));width:max-content;max-width:88vw}
+@media(max-width:370px){
+ .phoneMode header{padding:0 7px;gap:2px}
+ .phoneMode .brand{font-size:17px}
+ .phoneMode #save{padding:0 8px;font-size:13px}
+ #phoneLooks .tabs .flex{gap:6px}
+ #phoneLooks .tabs{padding:0 7px}
+ #phoneLooks .tab,#phoneLooks #learn{font-size:12px}
+ #phoneNav button{font-size:12px}
+}
+@media(max-height:670px){
+ body.phoneMode{--panel:132px;--bar:54px}
+ .phoneMode header{height:47px}
+ .phoneMode .tools{height:39px}
+ #phoneSliders{grid-template-rows:40px 1fr;padding:3px 0}
+ #nudge{top:calc(50% + 13px)}
+ #phoneLooks{grid-template-rows:43px minmax(0,1fr)}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .phoneMode main{grid-template-columns:minmax(0,1fr) min(45%,400px);grid-template-rows:minmax(0,1fr)}
+ .phoneMode #phoneDock,.phoneMode #phoneDock[data-mode=More]{grid-template-rows:minmax(0,1fr) auto;border-top:0;border-left:1px solid #333}
+
+ #phoneSliders{height:min(100%,164px);top:50%;transform:translateY(-50%)}
+ #phoneLooks{height:min(100%,170px)}
+ #phoneNav button{font-size:12px}
+ #phoneLooks .tabs{padding:0 6px}
+ #phoneLooks .tabs .flex{gap:6px}
+ #phoneLooks .tab{font-size:12px}
+ #phoneLooks #learn{font-size:12px;padding:0 5px}
+}
+
+@media(max-width:355px),(orientation:landscape) and (max-height:540px) and (max-width:824px){
+ .phoneMode #phoneLooks .tabs #learn svg{display:none}
+ .phoneMode #phoneLooks .tabs #learn{font-size:12px;padding:0 6px}
+ .phoneMode #phoneLooks .tabs .flex{gap:7px}
+ .phoneMode #phoneLooks .tab{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:540px) and (max-width:736px){
+ .phoneMode #phoneLooks .tabs #learn span{display:none}
+ .phoneMode #phoneLooks .tabs #learn svg{display:block}
+ .phoneMode #phoneNav button{font-size:11px}
+}
+@media(max-height:320px) and (orientation:landscape){
+ .phoneMode header{height:40px}
+ .phoneMode .tools{height:36px}
+ .phoneMode #phoneNav button{height:44px;gap:1px}
+ #phoneReadout{padding:0 45px}
+}

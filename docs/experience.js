@@ -1,0 +1,105 @@
+function lessonFromEdit(){
+ const settings={}
+ for(const k in adj)settings[k]=adj[k]-(current.base?.[k]??(k==='Intensity'?100:0))+(k==='Intensity'?100:0)
+ return {key:current.key,features:current.features,settings}
+}
+function saveLessons(updates){
+ const keyed=new Map()
+ for(const e of [...updates,...lessons])if(!keyed.has(e.key))keyed.set(e.key,e)
+ const next=Array.from(keyed.values()).slice(0,200)
+ localStorage.luminEdits=JSON.stringify(next);lessons=next;recentAnalysis.clear()
+ if(current.adaptive)describeGrade(current)
+}
+function rateLook(value){
+ const key=tasteKey(current)
+ if(value===0)delete taste[key]
+ else taste[key]={...stats.scene.features,dislike:value<0}
+ localStorage.luminTaste=JSON.stringify(taste);recentAnalysis.clear()
+ $('prefer').textContent=value===1?'♥ Preferred':'♡ Prefer this'
+ notify(value===1?'Preferred for similar photos.':value<0?'Less likely to be suggested.':'Rating removed.')
+}
+function learnedExport(){
+ if(!$('learnOnSave').checked)return
+ try{
+  if(current.adaptive)saveLessons([lessonFromEdit()])
+  else rateLook(1)
+ }catch{notify('Export completed. Learning needs more browser storage.')}
+}
+async function fitExamples(){
+ let before=Array.from($('befores').files),after=Array.from($('afters').files)
+ if(before.length!==after.length||before.length>200)throw Error('Choose equal sets of up to 200 images.')
+ let updates=[]
+ const sortByName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})
+ before.sort(sortByName);after.sort(sortByName)
+ for(let i=0;i<before.length;i++){
+  $('submit').textContent='Fitting '+(i+1)+' of '+before.length
+  const left=await readFile(before[i]),right=await readFile(after[i])
+  if(Math.abs(Math.log(left.width*right.height/(left.height*right.width)))>.045)throw Error('The cropping differs for '+before[i].name+' and '+after[i].name+'. Use matching originals and edits.')
+  const input=pixels(left,180),test=pixels(left,72),goal=pixels(right,72)
+  const e=await compute({type:'fitPair',token:-4,input,test,goal})
+  updates.push(e.lesson)
+ }
+ saveLessons(updates)
+ notify('Learned from '+updates.length+' paired edits. New photos will use similar examples.')
+}
+function browsePairs(){
+ dialog('Learn from photo pairs','Select the same scenes before and after editing, with matching crops. Each list is sorted by filename. Only the fitted corrections and image statistics are saved locally, up to 200 examples.',
+ '<label>Originals<input type=file accept="image/*" id=befores multiple required></label><label>Finished edits<input type=file accept="image/*" id=afters multiple required></label><div id=matches></div>','Learn edits',fitExamples)
+ function names(){
+  const a=el=>Array.from(el.files,f=>f.name).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}))
+  let left=a($('befores')),right=a($('afters'))
+  $('matches').replaceChildren()
+  for(let i=0;i<Math.max(left.length,right.length);i++)labCopy($('matches'),(left[i]||'Missing original')+'  /  '+(right[i]||'Missing edit'))
+ }
+ $('befores').onchange=$('afters').onchange=names
+}
+function blindReview(){
+ dialog('Blind comparison','Compare Lumin with edits from another app. Use the same photo and crop. For a set, match filenames in sorted order. Each round hides and shuffles the labels.',
+ '<label>Other editor<input id=editorName type=text maxlength=40 placeholder="Lightroom Auto" required></label><label>Originals<input id=blindBefore type=file accept="image/*" multiple required></label><label>Other editor’s results<input id=blindAfter type=file accept="image/*" multiple required></label>','Start comparison',async()=>{
+  const files=id=>Array.from($(id).files).sort((x,y)=>x.name.localeCompare(y.name,undefined,{numeric:true}))
+  const a=files('blindBefore'),b=files('blindAfter'),name=$('editorName').value.trim()
+  if(a.length!==b.length||!name)throw Error('Enter a name and select the same number of images.')
+  setTimeout(()=>compareSets(a,b,name),0)
+ })
+}
+function compareSets(before,after,name){
+ let results=[],cancel=false
+ dialog('Blind comparison','','<div id=pair class=blind></div>','End comparison',async()=>{cancel=true})
+ $('modal').addEventListener('close',()=>cancel=true,{once:true})
+ async function round(){
+  if(cancel)return
+  const i=results.length
+  $('pair').replaceChildren()
+  if(i===before.length){
+   $('heading').textContent='Comparison results'
+   $('info').textContent='Lumin won '+results.filter(v=>v==='Lumin').length+' of '+i+' rounds. '+name+' won '+results.filter(v=>v==='Other').length+'. Ties · '+results.filter(v=>v==='Tie').length+'.'
+   toolButton($('pair'),'Save results',()=>downloadBlob(new Blob([JSON.stringify({editor:name,results},null,2)],{type:'application/json'}),'Lumin-comparison.json'))
+   $('submit').textContent='Done';return
+  }
+  $('info').textContent='Preparing '+(i+1)+' of '+before.length+'…'
+  let input=await readFile(before[i]),other=await readFile(after[i])
+  if(cancel)return
+  let thumb=pixels(input,300),t=pixels(input,72)
+  let [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,-5)])
+  if(cancel)return
+  const res=await compute({type:'blind',token:-5,thumb,tiny:t,person,faces,custom,taste,lessons,im:pixels(input,860)})
+  if(cancel)return
+  const flip=Math.random()>.5
+  $('info').textContent='Round '+(i+1)+' of '+before.length+' · Choose the image you prefer.'
+  const vote=value=>{results.push(value);round().catch(fail)}
+  for(let j=0;j<2;j++){
+   let own=!!j===flip,canvas=document.createElement('canvas')
+   paint(canvas,own?res.img:pixels(other,860))
+   toolButton($('pair'),j?'B':'A',()=>vote(own?'Lumin':'Other')).prepend(canvas)
+  }
+  toolButton($('pair'),'Tie',()=>vote('Tie'))
+ }
+ function fail(e){if(!cancel)$('info').textContent='Unable to finish round '+(results.length+1)+'. Check both image files.'}
+ round().catch(fail)
+}
+function wireLearning(){
+ $('pairs').onclick=browsePairs;$('compareApps').onclick=blindReview
+ $('feedback').onclick=()=>dialog('Rate this look',current.name+' · This changes future suggestions for photos with similar lighting and color.','<label>Preference<select id=vote><option value=1>Show more like this</option><option value=-1>Show less like this</option><option value=0>Remove rating</option></select></label>','Save rating',async()=>rateLook(+$('vote').value))
+ try{$('learnOnSave').checked=localStorage.luminExportLearning==='yes'}catch{}
+ $('learnOnSave').onchange=()=>{try{localStorage.luminExportLearning=$('learnOnSave').checked?'yes':'no'}catch{notify('Learning choice only applies in this session.')}}
+}

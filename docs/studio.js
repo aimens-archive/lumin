@@ -1,0 +1,360 @@
+let vision,refBase,historyList=[],future=[],queue=[],fileIndex=0,activeLut=null,chain=Promise.resolve(),batching=false
+const initial=()=>({Bloom:0,Halation:0,Diffusion:0,Denoise:0,Angle:0,Lens:0,Mix:100,lab:newLab(),zones:regions.map(()=>0)})
+let fx=initial()
+const snapshot=()=>({p:current,a:{...adj},fx:structuredClone(fx),lut:activeLut,auto:automatic,caption:$('interpreted').textContent})
+function remember(){
+ if(!source||batching||$('stage').classList.contains('working'))return
+ historyList.push(snapshot());if(historyList.length>30)historyList.shift()
+ future=[];historyButtons()
+}
+function historyButtons(){$('undo').disabled=!historyList.length;$('redo').disabled=!future.length}
+function restore(from,to){
+ if(!from.length||$('stage').classList.contains('working'))return
+ to.push(snapshot());let last=from.pop();$('interpreted').textContent=last.caption;fx=last.fx;activeLut=last.lut;enableAuto(last.auto);choose(last.p);Object.assign(adj,last.a);syncFx();sliders();historyButtons()
+}
+function rotation(w,h){
+ let a=fx.Angle*Math.PI/180
+ return [a,Math.cos(a)+Math.abs(Math.sin(a))*Math.max(w/h,h/w)]
+}
+function rotateCanvas(c){
+ if(!fx.Angle)return c
+ let out=document.createElement('canvas'),w=out.width=c.width,h=out.height=c.height,ctx=out.getContext('2d'),[a,z]=rotation(w,h)
+ ctx.translate(w/2,h/2);ctx.rotate(a);ctx.scale(z,z);ctx.drawImage(c,-w/2,-h/2);return out
+}
+function parseCube(text){
+ let size,data=[],low=[0,0,0],high=[1,1,1]
+ for(let row of text.split(/\r?\n/)){
+  let line=row.split('#')[0].trim()
+  if(!line||/^TITLE/i.test(line))continue
+  let [key,...values]=line.split(/\s+/)
+  if(key==='LUT_3D_SIZE'){size=+values[0];if(!Number.isInteger(size)||size<2||size>65)throw Error('Choose a 3D LUT between 2 and 65 points per axis.')}
+  else if(key==='DOMAIN_MIN')low=values.map(Number)
+  else if(key==='DOMAIN_MAX')high=values.map(Number)
+  else {let rgb=[key,...values].map(Number);if(rgb.length!==3||!rgb.every(Number.isFinite))throw Error('Use a standard 3D .cube file.');data.push(...rgb)}
+ }
+ if(data.length!==size**3*3||low.length!==3||high.length!==3||!low.every((x,i)=>Number.isFinite(high[i]-x)&&high[i]>x))throw Error('Invalid LUT dimensions or domain.')
+ return {size,data:new Float32Array(data),low,high}
+}
+function applyCube(data,i,lut,t){
+ let {size:n,data:L,low,high}=lut
+ let ax=unit((data[i]/255-low[0])/(high[0]-low[0]))*(n-1),ay=unit((data[i+1]/255-low[1])/(high[1]-low[1]))*(n-1),az=unit((data[i+2]/255-low[2])/(high[2]-low[2]))*(n-1)
+ let x=Math.min(n-2,ax|0),y=Math.min(n-2,ay|0),z=Math.min(n-2,az|0),j=3*(x+n*(y+n*z)),s=3*n,d=s*n
+ for(let k=0;k<3;k++,j++)data[i+k]=mix2(data[i+k],255*mix2(interpolate(L,j,j+3,j+s,j+s+3,ax-x,ay-y),interpolate(L,j+d,j+d+3,j+d+s,j+d+s+3,ax-x,ay-y),az-z),t)
+}
+function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
+ // Scale the fitted recipe with its intensity. Independent manual changes
+ // remain available even with the automatic correction dialed all the way down.
+ if(p.adaptive&&p.blendBase&&a.Intensity!==100){
+  const scale=1-a.Intensity/100
+  a={...a}
+  for(let k in p.blendBase)if(k!=='Intensity')a[k]=clamp(a[k]-p.blendBase[k]*scale,['Fade','Grain','Vignette'].includes(k)?0:-100,100)
+ }
+ let rendered=grade(im,p,a,offset,total),o=rendered.data,d=im.data,V=vision
+ if(!V)return rendered
+ const cached=im.regionData&&im.areas&&im.regionsFor===V
+ const maps=im.cacheable?(im.regionData??=new Float32Array(d.length)):null
+ const areas=im.cacheable?(im.areas??=new Float32Array(d.length/2)):null
+ let amount=a.Intensity/100,reference=p.match?matchTable(p.match,refBase):null
+ const selected=fx.lab.local.map((v,i)=>[i,...v]).filter(a=>a.slice(1).some(Boolean))
+ let zones=fx.zones.map((v,i)=>[i,v]).filter(([,v])=>v)
+ if(!fx.lab.stock&&!selected.length&&!a.Clarity&&!reference&&!activeLut&&!zones.length&&!fx.Denoise&&!fx.Halation&&!fx.Diffusion&&!fx.Bloom&&!fx.Lens){
+  if((!p.adaptive&&(!fx.lab.protect||p.sat===0))||!amount)return rendered
+ }
+ if(maps&&!globalOnly)im.regionsFor=V
+ let grain=reference&&!globalOnly&&p.parts?.grain!==false?clamp((p.match.at(-1)-refBase.at(-1))*1.5,0,10)*amount:0
+ for(let i=0;i<o.length;i+=4){
+  let r=d[i],g=d[i+1],b=d[i+2],y=lum(r,g,b),v=lum(o[i],o[i+1],o[i+2])
+  if(reference){
+   let shade=p.parts?.tone===false?0:amount*.77*(reference.table[Math.round(y)]-v)
+   let idx=Math.atan2(.866*(g-b),r-(g+b)/2)*6/Math.PI+12,k=idx|0,t=idx-k
+   let m=reference.colors[k%12],n=reference.colors[(k+1)%12],protect=p.parts?.color===false?0:1-.65*complexion(r,g,b)
+   let sat=amount*protect*(mix2(m[0],n[0],t)-1),turn=amount*protect*mix2(m[1],n[1],t)*.577
+   if(grain)shade+=grain*noiseAt((i>>2)+offset*im.width)
+   o[i]+=shade+(r-y)*sat+(b-g)*turn;o[i+1]+=shade+(g-y)*sat+(r-b)*turn;o[i+2]+=shade+(b-y)*sat+(g-r)*turn
+  }
+  if(!globalOnly){
+   let n=i/4,xx=(n%im.width+.5)/im.width,yy=((n/im.width|0)+offset+.5)/total
+   let sample
+   if(!cached||zones.length||selected.length){
+    let x=clamp(xx*V.w-.5,0,V.w-1),z=clamp(yy*V.h-.5,0,V.h-1),l=x|0,u=z|0,j=u*V.w+l,k=j+(l<V.w-1),h=j+(u<V.h-1)*V.w,m=h+k-j
+    sample=map=>interpolate(map,j,k,h,m,x-l,z-u)
+   }
+   let lift,delta,glow,light,skinGuard,warm
+   if(cached){
+    lift=maps[i];delta=maps[i+1];glow=maps[i+2];light=maps[i+3];warm=areas[i/2];skinGuard=areas[i/2+1]
+   }else{
+    light=sample(V.maps[5]);delta=sample(V.soft)-y;glow=sample(V.glow)
+    lift=(p.adaptive||maps)?sample(V.lift):0
+    warm=sample(V.warmth);skinGuard=sample(V.guard)
+    if(maps){areas[i/2]=warm;areas[i/2+1]=skinGuard;maps[i]=lift;maps[i+1]=delta;maps[i+2]=glow;maps[i+3]=light}
+   }
+   let correction=p.adaptive?amount*lift:0
+   let heat=p.adaptive?amount*warm:0
+   let localS=0
+   for(let a=0;a<selected.length;a++){
+    let [channel,w,s,c]=selected[a],weight=sample(V.maps[channel])
+    heat+=weight*w*.48;localS+=s*.01*weight;correction+=weight*c*.006*(v-120)
+   }
+   if(heat||localS){
+    o[i]+=heat+(o[i]-v)*localS;o[i+1]+=(o[i+1]-v)*localS;o[i+2]+=-heat+(o[i+2]-v)*localS
+   }
+   if(amount&&fx.lab.protect&&(p.adaptive||p.match||p.sat!==0)&&!p.monochrome){
+    const safe=skinGuard*fx.lab.protect*.01
+    if(safe>.01){
+     const over=unit((Math.abs(o[i]-o[i+2]-r+b)-9)/36)*safe*(1-Math.min(1,Math.abs(a.Saturation)/80))
+     if(over>0){
+      o[i]=mix2(o[i],v+r-y,over);o[i+1]=mix2(o[i+1],v+g-y,over);o[i+2]=mix2(o[i+2],v+b-y,over)
+     }
+    }
+   }
+   for(let a=0;a<zones.length;a++)correction+=sample(V.maps[zones[a][0]])*zones[a][1]*.85
+   let autoNoise=p.adaptive?amount*p.grain*.48:0
+   let denoise=(fx.Denoise*.008+autoNoise)*smooth(1-Math.abs(delta)/30)
+   let diff=delta*fx.Diffusion*.0026+delta*denoise-clamp(delta,-28,28)*a.Clarity*.0075*(1-.62*complexion(r,g,b))
+   let halo=(fx.Halation+(fx.lab.stock===2?fx.lab.amount*.28:0))*.68*Math.max(0,glow-light),edge=((xx-.5)**2+(yy-.5)**2)
+   let base=correction*(.25+.75*4*(v/255)*(1-v/255))+diff+glow*fx.Bloom*.53-fx.Lens*edge*edge*1.45
+   o[i]+=base+halo+fx.Lens*edge*.23;o[i+1]+=base+halo*.26;o[i+2]+=base-fx.Lens*edge*.18
+  }
+  if(activeLut)applyCube(o,i,activeLut,fx.Mix/100)
+ }
+ return rendered
+}
+function downloadBlob(blob,name){
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+function exportCube(){
+ if(!source)return
+ let n=33,img=new ImageData(n*n,n)
+ for(let k=0;k<n**3;k++)img.data.set([k%n*255/(n-1),Math.floor(k/n)%n*255/(n-1),Math.floor(k/n/n)*255/(n-1),255],4*k)
+ let pp=current.adaptive?{...current,layers:[new Float32Array([1]),new Float32Array([0]),new Float32Array([1]),new Float32Array([0])],w:1,h:1,faceLift:0}:current
+ let save=automatic
+ if(!pp.adaptive)automatic=false
+ let data
+ try{data=finish(img,pp,{...adj,Grain:0,Vignette:0},0,n,true).data}finally{automatic=save}
+ let lines=['TITLE "Lumin global color approximation"','LUT_3D_SIZE 33']
+ for(let i=0;i<data.length;i+=4)lines.push([0,1,2].map(j=>(data[i+j]/255).toFixed(6)).join(' '))
+ downloadBlob(new Blob([lines.join('\n')]),'Lumin.cube')
+}
+function syncFx(changed){
+ if(!changed&&typeof syncLab==='function')syncLab()
+ for(let el of document.querySelectorAll('[data-fx]')){
+  if(changed&&changed!==el)continue
+  let key=el.dataset.fx;el.value=key.startsWith('z')?fx.zones[+key.slice(1)]:fx[key]
+  el.previousElementSibling.querySelector('output').textContent=el.value+(key==='Angle'?'°':'')
+  el.style.setProperty('--x',100*(el.value-el.min)/(el.max-el.min)+'%')
+ }
+ $('lutName').textContent=activeLut?.name||'No LUT applied';$('clearLut').hidden=!activeLut
+ $('MixRow').hidden=!activeLut
+}
+function addFx(parent,key,name,min=0,max=100,step=1){
+ let el=document.createElement('label');el.id=key+'Row'
+ el.innerHTML='<div class=row>'+name+'<output></output></div><input type=range style="--fill:#c6d0be" aria-label="'+name+'" data-fx="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">'
+ $(parent).append(el);let slider=el.lastElementChild
+ slider.oninput=()=>{if(key.startsWith('z'))fx.zones[+key.slice(1)]=+slider.value;else fx[key]=+slider.value;syncFx(slider);render()}
+}
+function autoAngle(v){
+ return ['Waterside','Open sky','Green landscape'].includes(v.tag)&&Math.abs(v.angle)<=4?v.angle:0
+}
+function setScene(){
+ $('mapPreview').value=''
+ $('maskImage').hidden=true
+ $('sceneName').textContent=vision.tag
+ $('detect').textContent=(vision.faces?'Faces detected: '+vision.faces+'. ':'')+(vision.neural?'Person mask from MediaPipe. Other regions are estimated from color and position.':'Full person segmentation unavailable. Region masks use face, color and position estimates.')
+ $('suggestion').textContent=vision.tip
+ $('level').textContent=vision.angle?'Straighten '+vision.angle+'°':'No clear tilt detected'
+ $('level').disabled=!vision.angle
+ regions.forEach((r,i)=>{$('z'+i+'Row').title=Math.round(vision.counts[i]*100)+'% estimated coverage'})
+}
+function lookByText(text){
+ if(!source)return
+ let x=text.trim().toLowerCase(),matches=[],p=presets.find(p=>(' '+x+' ').includes(' '+p.name.toLowerCase()+' '))||custom.find(p=>x.includes(p.name.toLowerCase()))
+ let changes={},effects={},region={}
+ function apply(re,label,values={},extras={}){if(re.test(x)){matches.push(label);Object.assign(changes,values);Object.assign(effects,extras)}}
+ apply(/nostalg|vintage|retro|analog|35mm/,'analog',{Fade:17,Grain:19,Warmth:10},{Lens:22,Halation:32})
+ apply(/summer|italy|italian|sunset|golden|warm|amber|sunny/,'warm light',{Warmth:26,Exposure:6},{Bloom:18})
+ apply(/cold|cool|winter|blue|icy|rain/,'cool light',{Warmth:-24})
+ apply(/cinema|movie|dramatic|moody/,'cinematic contrast',{Contrast:18,Vignette:22},{Halation:19})
+ apply(/dark\b|noir|gloom|melanchol|night/,'low key',{Exposure:-19,Saturation:-14,Contrast:12,Vignette:28})
+ apply(/bright\b|airy|pastel|high key/,'bright',{Exposure:16,Contrast:-10,Fade:8})
+ apply(/dream|soft|hazy|romantic|glow/,'soft glow',{Contrast:-8},{Diffusion:46,Bloom:44})
+ apply(/saturat|punch|vibrant|vivid|colorful|colourful/,'vibrant',{Saturation:22,Contrast:10})
+ apply(/muted|desaturat|faded|subtle/,'muted',{Saturation:-28,Fade:10})
+ apply(/black and white|black & white|monochrome|b&w/,'monochrome',{Saturation:-100,Warmth:0})
+ apply(/grain|gritty/,'grain',{Grain:32})
+ apply(/no grain|clean|denoise/,'clean',{Grain:0},{Denoise:45})
+ if(/japan|tokyo|neon|cyberpunk/.test(x))p=p||recipes[5]
+ if(/kodak|portra/.test(x))p=recipes[8]
+ if(/fuji|velvia/.test(x))p=recipes[2]
+ if(/neutral|natural|realistic/.test(x)&&!matches.length&&!p)matches.push('natural')
+ regions.forEach((r,i)=>{
+  let alias=['person|subject','skin','sky','trees|foliage|grass','sea|water|ocean','lights','clothes|clothing','background','face'][i]
+  let match=x.match(new RegExp('(darken|darker|dim|brighten|brighter|lift|lighten) (?:the |my )?('+alias+')'))
+  if(match){region[i]=/dark|dim/.test(match[1])?-28:25;matches.push(match[0])}
+ })
+ if(!matches.length&&!p)return notify('Try warm, soft glow, moody, monochrome or brighten the face.')
+ remember()
+ if(p||Object.keys(changes).length||matches.includes('natural')){
+  fx=initial();activeLut=null;enableAuto(true);if(!picks[0]?.adaptive)recommend();choose(p||picks[0])
+  if(p)Object.assign(adj,defaults,{Intensity:75})
+  Object.assign(adj,changes)
+ }
+ Object.assign(fx,effects);Object.assign(fx.zones,region);syncFx();sliders()
+ $('interpreted').textContent='Applied '+[p?.name,...matches].filter(Boolean).join(' · ')
+}
+let duelIndex=0
+function duel(){
+ if(!source)return
+ if(!current.adaptive){remember();recommend()}
+ let options=[['Warmth',17],['Contrast',14],['Saturation',18],['Exposure',10],['Fade',12],['Vignette',22]]
+ let [key,amount]=options[duelIndex++%options.length],base={...adj}
+ dialog('Which do you prefer?','Choose a version to teach Lumin your taste for similar photos.','<div id=pair></div>','Keep current edit',async()=>{})
+ for(let sign of [-1,1]){
+  let a={...base,[key]:clamp(base[key]+sign*amount,['Fade','Vignette'].includes(key)?0:-100,100)},btn=document.createElement('button'),c=document.createElement('canvas')
+  btn.type='button';paint(c,finish(mini,current,a));btn.append(c,sign<0?'A · Less '+key.toLowerCase():'B · More '+key.toLowerCase())
+  btn.onclick=()=>{remember();Object.assign(adj,a);sliders();$('modal').close();$('teach').click()}
+  $('pair').append(btn)
+ }
+}
+async function readFile(f){
+ let name=f?.name||''
+ if(/\.(dng|cr2|cr3|arw|nef|raf|orf|rw2|pef|srw|nrw|raw)$/i.test(name)){
+  const Raw=(await import('./vendor/raw/index.js')).default,raw=new Raw()
+  try{
+   let timeout
+   const work=async()=>{
+    const halfSize=/iPhone|iPad/.test(navigator.userAgent)&&!$('fullRaw').checked
+    await raw.open(new Uint8Array(await f.arrayBuffer()),{useCameraWb:true,outputColor:1,outputBps:16,halfSize,highlight:2})
+    let img=await raw.imageData()
+    if(!img?.data||![8,16].includes(img.bits)||img.colors<3)throw Error('Unsupported RAW encoding.')
+    const data=img.bits===16?new Uint16Array(img.data.buffer,img.data.byteOffset,img.data.byteLength/2):img.data
+    if(data.length<img.width*img.height*img.colors)throw Error('Incomplete RAW file.')
+    let frame=new ImageData(img.width,img.height),scale=img.bits===16?1/257:1
+    for(let i=0,j=0;i<frame.data.length;i+=4,j+=img.colors){
+     frame.data[i]=data[j]*scale;frame.data[i+1]=data[j+1]*scale;frame.data[i+2]=data[j+2]*scale;frame.data[i+3]=255
+    }
+    let c=document.createElement('canvas');paint(c,frame)
+    if(img.bits===16)c.sensor={data,channels:img.colors}
+    c.reduced=halfSize;return c
+   }
+   try{return await Promise.race([work(),new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('RAW conversion timed out')),45000))])}finally{clearTimeout(timeout)}
+  }finally{raw.dispose()}
+ }
+ try{return await nativeDecode(f)}catch(err){
+  if(!/\.hei[cf]$/i.test(name))throw err
+  if(!window.heic2any)await loadScript('vendor/heic.js')
+  let conversion=await heic2any({blob:f,toType:'image/jpeg',quality:.98})
+  return nativeDecode(Array.isArray(conversion)?conversion[0]:conversion)
+ }
+}
+function filesSelected(files){
+ if(batching||!files.length)return
+ sessionEdits.clear();recentAnalysis.clear();editingFile=null;queue=Array.from(files);fileIndex=0;openPhoto(queue[0]);updateQueue()
+}
+function updateQueue(){
+ $('queue').hidden=queue.length<2;$('number').textContent=(fileIndex+1)+' / '+queue.length
+ $('earlier').disabled=fileIndex===0;$('later').disabled=fileIndex>=queue.length-1
+}
+async function batch(){
+ if(!window.fflate)await loadScript('vendor/zip.js')
+
+ let entries={},failed=[],total=0
+ const match=$('batchMatch').checked,template=snapshot()
+ let original={source,stats,vision,refBase,preview,mini,tiny,current,fx,activeLut,automatic}
+ batching=true;fx=initial();activeLut=null;automatic=true
+ try{
+  for(let i=0;i<queue.length;i++){
+   fx=initial();activeLut=null;automatic=true
+   if($('cancelBatch').checked)break
+   $('submit').textContent='Grading '+(i+1)+' of '+queue.length
+   try{
+    let f=queue[i],img=await readFile(f);mini=pixels(img,300);tiny=pixels(img,72)
+    let [person,faces]=await Promise.all([personMap(mini),detectFaces(mini,-1)])
+    let result=await processPhoto(mini,tiny,person,faces,-1)
+    ;({vision,stats,refBase}=result)
+    fx.Angle=autoAngle(vision)
+    let p=result.grade||optimize(createGrade(mini,stats),tiny),c=document.createElement('canvas'),w=c.width=Math.max(1,Math.round(img.width*Math.min(1,3072/Math.max(img.width,img.height)))),h=c.height=Math.max(1,Math.round(img.height*Math.min(1,3072/Math.max(img.width,img.height)))),ctx=c.getContext('2d',{willReadFrequently:true})
+    let settings=p.start.values
+    if(match){
+     fx=structuredClone(template.fx);fx.Angle=autoAngle(vision);activeLut=template.lut;automatic=template.auto
+     if(template.p.adaptive){
+      const list=[p,...interpretations(p,tiny)]
+      p=list.find(item=>item.name===template.p.name)||p
+      settings={...p.start.values}
+      for(const key in settings)settings[key]=limitSetting(key,settings[key]+template.a[key]-template.p.start.values[key])
+     }else{p=template.p;settings=template.a}
+    }
+    ctx.drawImage(img,0,0,w,h)
+    for(let row=0;row<h;row+=192){
+     const part=ctx.getImageData(0,row,w,Math.min(192,h-row))
+     let buffer
+     if(result.grade){
+      try{buffer=(await compute({type:'batchPart',token:-1,img:part,offset:row,height:h,recipe:row===0?{p,settings,fx,activeLut,automatic}:null})).img}catch{}
+     }
+     ctx.putImageData(buffer||finish(part,p,settings,row,h),0,row)
+     await new Promise(r=>setTimeout(r,0))
+    }
+    let blob=await new Promise(r=>rotateCanvas(c).toBlob(r,'image/jpeg',.94));c.width=1
+    let key=(i+1)+'-'+f.name.replace(/\.[^.]+$/,'').replace(/[\/\\]/g,'_')+'.jpg'
+    entries[key]=new Uint8Array(await blob.arrayBuffer());total+=blob.size
+    if(total>85000000){downloadBlob(new Blob([fflate.zipSync(entries,{level:0})]),'Lumin-through-'+(i+1)+'.zip');entries={};total=0}
+   }catch{failed.push(queue[i].name)}
+  }
+  if(Object.keys(entries).length)downloadBlob(new Blob([fflate.zipSync(entries,{level:0})],{type:'application/zip'}),'Lumin-batch.zip')
+  if(failed.length)throw Error('Skipped '+failed.join(', ')+'. Any successful photos were exported.')
+ }finally{
+  ;({source,stats,vision,refBase,preview,mini,tiny,current,fx,activeLut,automatic}=original)
+  batching=false;render()
+ }
+}
+function wireStudio(){
+ for(let key of ['Bloom','Halation','Diffusion','Denoise','Lens','Mix'])addFx(key==='Mix'?'lutPanel':'filmPanel',key,key==='Lens'?'Vintage lens':key==='Mix'?'LUT strength':key)
+ addFx('compose','Angle','Straighten',-15,15,.1)
+ regions.forEach((label,i)=>addFx('masks','z'+i,label,-100,100))
+ $('mapPreview').onchange=e=>{
+  let c=$('maskImage'),value=$('mapPreview').value
+  c.hidden=value===''
+  if(c.hidden||!vision)return
+  let mask=vision.maps[+value],img=new ImageData(vision.w,vision.h)
+  for(let i=0;i<mask.length;i++){let y=vision.Y[i],t=mask[i];img.data.set([y*.32+t*50,y*.32+t*180,y*.32+t*110,255],i*4)}
+  paint(c,img)
+ }
+ $('direction').onsubmit=e=>{e.preventDefault();lookByText($('prompt').value)}
+ $('duel').onclick=duel
+ $('filmStock').onchange=e=>{if(!e.target.value)return;lookByText(e.target.value);e.target.value=''}
+ const grids=[$('grid'),$('compositionGrid')]
+ for(const button of grids){
+  button.setAttribute('aria-pressed','false')
+  button.onclick=()=>{
+   const visible=$('guides').hidden
+   $('guides').hidden=!visible
+   for(const other of grids){
+    other.classList.toggle('accent',visible)
+    other.setAttribute('aria-pressed',String(visible))
+   }
+  }
+ }
+ $('level').onclick=()=>{remember();fx.Angle=vision.angle;syncFx();render()}
+ $('readLut').onclick=()=>$('lutFile').click()
+ $('lutFile').onchange=async e=>{
+  let f=e.target.files[0];e.target.value='';if(!f)return
+  try{if(f.size>30000000)throw Error('File too large. Use a 3D LUT up to 65³.');let lut=parseCube(await f.text());remember();activeLut={...lut,name:f.name};fx.Mix=100;syncFx();render()}catch(err){notify(err.message)}
+ }
+ $('clearLut').onclick=()=>{remember();activeLut=null;syncFx();render()}
+ $('writeLut').onclick=exportCube
+ $('undo').onclick=()=>restore(historyList,future);$('redo').onclick=()=>restore(future,historyList)
+ document.addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range]'))remember()},true)
+ document.addEventListener('keydown',e=>{
+  if($('modal').open||e.target.matches('input[type=text]'))return
+  if(e.target.matches('input[type=range]')&&/Arrow|Home|End|Page/.test(e.key))remember()
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
+ })
+ for(let id of ['reset','autoGrade'])$(id).addEventListener('click',remember,true)
+ $('strip').addEventListener('click',e=>{if(e.target.closest('button'))remember()},true)
+ $('earlier').onclick=()=>{openPhoto(queue[--fileIndex]);updateQueue()}
+ $('later').onclick=()=>{openPhoto(queue[++fileIndex]);updateQueue()}
+ $('batch').onclick=()=>dialog('Auto grade batch','Each photo gets its own custom grade and saved preferences. Exports JPEGs up to 3072 px on the long side in a ZIP. Enable a shared look to transfer the selected grade and manual adjustments. Straightening remains per photo.','<label class=checkline><input type=checkbox id=batchMatch> Use this look across the set</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
+ $('file').onchange=e=>{filesSelected(e.target.files);e.target.value=''}
+ stage.ondrop=e=>{e.preventDefault();stage.ondragleave();filesSelected(e.dataTransfer.files)}
+ historyButtons();syncFx()
+ if('serviceWorker' in navigator)setTimeout(()=>navigator.serviceWorker.register('offline.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline copy ready on this device.'}).catch(()=>{$('offline').textContent='Offline caching unavailable in this browser.'}),3500)
+}

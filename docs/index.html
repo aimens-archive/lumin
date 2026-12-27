@@ -1,0 +1,91 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="apple-touch-icon" href="touch.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Lumin"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#151618"><title>Lumin — Film Color Studio</title>
+<meta name="description" content="Color grade a photo in your browser. Get an automatic edit, match a reference photo or fine-tune the light and color yourself.">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="lab.css">
+<body>
+<header>
+ <div class="brand flex"><div class=logo><i></i><i></i><i></i></div>Lumin</div>
+ <span class=rule></span>
+ <button id=upload data-i=addImage aria-label="Open photos" title="Open photos"><span>Open photos</span></button>
+ <button class=plain id=projects data-i=folder aria-label="Projects" title="Projects"><span>Projects</span></button>
+ <div id=fileInfo class=flex><strong id=filename>Tokyo dusk.jpg</strong><small id=dims></small></div>
+ <div class="flex actions">
+ <button class=plain id=undo aria-label="Undo" title="Undo" data-i=undo></button>
+ <button class=plain id=redo aria-label="Redo" title="Redo" data-i=redo></button>
+ <span class=rule></span>
+ <button class=primary id=save data-i=download>Export</button></div>
+</header>
+<main><section aria-label="Photo workspace">
+<div id=queue hidden><button id=earlier>Previous</button><small id=number></small><button id=later>Next</button><button id=batch>Grade all</button></div>
+<div id=stage class=stage>
+ <div id=viewport>
+ <canvas id=photo aria-label="Edited photo"></canvas><canvas id=orig aria-label="Original photo"></canvas>
+ <div id=guides hidden></div>
+ <div id=divider hidden role=slider tabindex=0 aria-label="Before and after" aria-valuemin=0 aria-valuemax=100><span data-i=move></span></div>
+ <div id=beforeLabel>Original</div><div id=afterLabel>Edited</div>
+ </div>
+ <button hidden id=exitZoom>Done</button>
+ <div id=mapping hidden role=status>Finding subjects…</div>
+ <div id=busyNote role=status>Analyzing photo…</div>
+</div>
+<div class="row tools">
+ <div class=flex><button id=compare class=plain data-i=split>Compare</button>
+ <button id=grid data-i=grid class=plain title="Toggle grid" aria-label="Grid"></button></div>
+ <div id=zoomTools class=flex><button id=zoomOut aria-label="Zoom out" class=plain data-i=minus></button><button class=plain id=zoomFit title="Fit photo">Fit</button><button id=zoomIn class=plain aria-label="Zoom in" data-i=plus></button></div>
+ <div class=flex><button id=mobileLab class=plain data-i=color>Lab</button><button id=mobileAuto class=plain data-i=spark>Auto</button>
+ <button id=expand class=plain aria-label="Full screen" title="Full screen" data-i=expand></button></div>
+</div>
+<div class="row tabs"><div class=flex><button id=smart class="tab active" data-i=spark>For you</button><button id=films class=tab>Film looks</button><button id=mine class=tab>My looks</button></div>
+<div class=flex><button id=learn aria-label="Match style" data-i=stack><span>Match style</span></button><button class="plain nav" id=prev data-i=prev aria-label="Previous looks"></button><button class="plain nav" id=next data-i=next aria-label="Next looks"></button></div></div>
+<div id=strip aria-label="Look previews"></div>
+</section>
+<aside aria-label="Editing tools">
+<nav id=panels aria-label="Tool groups">
+<button data-panel=develop data-i=tune aria-pressed=true>Adjust</button>
+<button data-panel=lab data-i=color aria-pressed=false>Lab</button>
+<button data-panel=maskTools data-i=mask aria-pressed=false>Masks</button>
+<button data-panel=extras data-i=layers aria-pressed=false>Studio</button>
+</nav>
+<div id=inspector>
+<div id=develop>
+ <div id=gradeInfo>
+ <div class=row><div class="flex title" data-i=spark><span id=look>Auto grade</span></div><button id=autoGrade class="switch on" role=switch aria-checked=true aria-label="Auto grade" title="Automatic corrections"></button></div>
+ <div id=sceneName>Analyzing…</div><p id=desc></p>
+ <small id=decision hidden></small><div id=palette></div>
+ <div id=manage class=flex hidden><button id=more data-i=plus>Add references</button><button id=remove>Delete</button></div><div id=why hidden></div><button id=prefer class=plain hidden></button>
+ <div id=strength></div>
+ </div>
+ <div id=scopes><canvas id=hist width=592 height=128 aria-label="Edited RGB histogram"></canvas></div>
+ <div id=controls>
+ <details open id=lightPanel><summary data-i=sun>Light</summary></details>
+ <details open id=colorPanel><summary data-i=color>Color</summary></details>
+ <details id=filmPanel><summary data-i=layers>Effects</summary><select id=filmStock aria-label="Film inspiration"><option value="">Choose film inspiration</option><option value="Kodak Portra vintage warm">Kodak Portra inspired</option><option value="Fuji vivid grain">Fujifilm Velvia inspired</option><option value="neon cinematic vintage">Neon negative</option><option value="monochrome grain high key">Silver print</option></select></details>
+
+ </div>
+ <div class=row id=resetRow><button id=reset data-i=reset>Reset adjustments</button></div>
+</div>
+<div id=lab hidden>
+ <div class=labHead><nav id=labModes aria-label="Color lab"></nav><button class=plain data-i=reset id=labReset aria-label="Reset current tool" title="Reset current tool"></button></div>
+ <div id=labBody></div><small id=renderMethod>Precision export</small></div>
+ <div id=maskTools hidden><div id=masks><h2>Selective light</h2><p id=detect></p><select id=mapPreview aria-label="Preview mask"><option value="">Preview a mask</option><option value="0">Person</option><option value="1">Skin</option><option value="2">Sky</option><option value="3">Foliage</option><option value="4">Water</option><option value="5">Lights</option><option value="6">Clothing</option><option value="7">Background</option><option value="8">Face</option></select><canvas id=maskImage hidden style="width:100%;max-height:230px;object-fit:contain;margin-top:10px"></canvas></div>
+</div>
+<div id=extras hidden>
+ <h2>Creative direction</h2>
+ <form id=direction><input id=prompt type=text aria-label="Describe a look" placeholder="Warm, nostalgic summer" required><button data-i=spark>Apply</button></form><small id=interpreted></small>
+ <div id=toolbox><details id=compose><summary>Composition</summary><p id=suggestion></p><p>Clear landscape tilts up to 4° are corrected automatically. Rotation crops the edges.</p><div class=flex><button id=compositionGrid>Grid</button><button id=level>Auto level</button></div></details>
+<details id=lutPanel><summary>Color LUTs</summary><p id=lutName></p><div class=flex><button id=readLut>Import</button><button id=writeLut>Export LUT</button><button id=clearLut>Clear</button></div><input type=file id=lutFile hidden accept=".cube"><p>3D .cube files up to 65³. Export approximates global color only. Local effects, texture and framing stay in the photo.</p></details>
+<details><summary>Creative directions</summary><p>Combine keywords such as warm, cool, airy, muted, vintage, neon, moody, grain, monochrome or soft glow. Try “darken the sky” or “brighten the subject”. Unrecognized words are ignored.</p></details></div>
+ <h2>Your style</h2>
+ <div class=learnStack>
+ <button id=pairs data-i=stack>Learn from photo pairs</button>
+ <button id=compareApps data-i=split>Blind comparison</button>
+ <button id=feedback data-i=tune>Rate this look</button></div>
+ <label class=checkline><input type=checkbox id=learnOnSave> Learn from my exports</label>
+ <p id=trainingNote>Uses edit settings on this device. Your photos stay private.</p><button id=duel>Choose between two edits</button><div id=teaching><hr><div class=row><button id=teach>Learn my edits</button><small id=memory></small></div><p>Adjust the custom grade, then save your settings for similar photos. Up to 200 examples stay in this browser. Learning saves settings, not the original photos.</p><button id=forget class=plain>Clear edit history</button></div><div id=insights hidden><div id=profile></div><details id=analysis><summary>How this was graded</summary><canvas width=512 height=150 id=curve></canvas><small>Input histogram · Original line in gray · Automatic tone curve in green</small><p id=levels></p><small>Values show the automatic pass before additional manual edits. Color adjustments use 12 hue ranges. Edge-aware contrast treats fine texture separately from broader changes in light.</small></details></div><details id=sources><summary>Grading guides & videos</summary><p>Free resources on the techniques behind this editor and related research.</p><a href="https://www.adobe.com/learn/lightroom-cc/web/adjust-photo-tone-with-color-grading" target="_blank" rel="noopener noreferrer">Adobe video · Color grading by tonal range</a><a href="https://blog.frame.io/2024/10/21/how-a-pro-colorist-maximizes-color-separation/" target="_blank" rel="noopener noreferrer">Frame.io · Color separation</a><a href="https://blog.frame.io/2023/04/03/cinematic-color-saturation-resolve-hsv/" target="_blank" rel="noopener noreferrer">Frame.io · Cinematic saturation</a><a href="https://blog.frame.io/2020/10/05/skin-tones-in-davinci-resolve/" target="_blank" rel="noopener noreferrer">Frame.io · Skin tones</a><a href="https://docs.darktable.org/usermanual/development/en/module-reference/processing-modules/sigmoid/" target="_blank" rel="noopener noreferrer">darktable · Highlight roll-off</a><a href="https://helpx.adobe.com/in_hi/lightroom-cc/how-to/brighten-images.html" target="_blank" rel="noopener noreferrer">Adobe · Light and shadow</a><a href="https://www.blackmagicdesign.com/sa/products/davinciresolve/training/" target="_blank" rel="noopener noreferrer">Blackmagic · Resolve color training</a><a href="https://www.youtube.com/watch?v=2NNC1bE-Bx0" target="_blank" rel="noopener noreferrer">Video · Cullen Kelly on saturation</a><a href="https://research.google/pubs/deep-bilateral-learning-for-real-time-image-enhancement/" target="_blank" rel="noopener noreferrer">Google Research · Learning from paired edits</a><a href="https://helpx.adobe.com/camera-raw/desktop/using/make-color-tonal-adjustments-camera.html" target="_blank" rel="noopener noreferrer">Adobe · Tone curves and vibrance</a><a href="https://docs.darktable.org/usermanual/development/en/module-reference/processing-modules/tone-equalizer/" target="_blank" rel="noopener noreferrer">darktable · Tone equalizer</a><a href="https://www.youtube.com/watch?v=HUwLWbRoiZY" target="_blank" rel="noopener noreferrer">Video · White balance and masking</a><a href="https://docs.darktable.org/usermanual/development/en/module-reference/processing-modules/color-balance-rgb/" target="_blank" rel="noopener noreferrer">darktable · Color balance RGB</a><a href="https://cdn.cambridgeincolour.com/tutorials/digital-exposure-techniques.htm" target="_blank" rel="noopener noreferrer">Cambridge in Colour · Exposure</a><a href="https://www.youtube.com/watch?v=t2t0I2FoJAA" target="_blank" rel="noopener noreferrer">Video · Film color separation</a><a href="https://rawpedia.rawtherapee.com/Vibrance" target="_blank" rel="noopener noreferrer">RawPedia · Vibrance</a><a href="https://pubmed.ncbi.nlm.nih.gov/23599054/" target="_blank" rel="noopener noreferrer">He, Sun & Tang · Guided filtering</a><a href="https://www.youtube.com/watch?v=fQ1Xasl0SeM" target="_blank" rel="noopener noreferrer">Video · Dodge and burn</a><a href="https://cdn.cambridgeincolour.com/tutorials/white-balance.htm" target="_blank" rel="noopener noreferrer">Cambridge in Colour · White balance</a><a href="https://www.youtube.com/watch?v=htY_ZzvEUTc" target="_blank" rel="noopener noreferrer">Video · Reading a histogram</a><a href="https://www.youtube.com/watch?v=HViLBd6hzwM" target="_blank" rel="noopener noreferrer">Video · Selective HSL curves</a></details><p id=offline>Offline copy not confirmed.</p><details><summary>Processing & formats</summary><label class=checkline><input type=checkbox id=fullRaw> Full-size RAW on iPhone</label><p>Uses more memory. Choose before opening a RAW file. Full-size 16-bit PNG exports use the decoded dimensions.</p><p>Photos stay here. A small neural network trained on synthetic corrections helps set color and exposure. Scene labels and visual scores are estimates. Open several photos for batch processing. Edits stay with each open photo until you start a new set or close the app. Grade all creates fresh automatic edits. RAW development uses 16-bit samples when the decoder supports them. Large RAW files may use reduced dimensions on phones. Film stocks are creative simulations. Compatibility varies by camera. HEIC uses browser decoding or a local converter.</p><a href="vendor/licenses.txt">Component credits</a></details>
+</div>
+</div>
+</aside></main>
+<input hidden type=file id=file multiple accept="image/*,.dng,.cr2,.cr3,.arw,.nef,.raf,.orf,.rw2,.pef,.srw,.nrw,.raw,.heic,.heif">
+<dialog id=modal><div class=row><h2 id=heading></h2><button class=plain onclick="modal.close()" aria-label=Close data-i=close></button></div><p id=info></p><form id=form><div id=fields></div><button class=primary id=submit></button></form></dialog><div hidden id=toast></div>
+<script src=network.js></script><script src=vision.js></script><script src=pro.js></script><script src=studio.js></script><script src=smart.js></script><script src=adaptive.js></script><script src=engine.js></script><script src=color.js></script><script src=speed.js></script><script src=app.js></script><script src=lab.js></script><script src=archive.js></script><script src=experience.js></script><script src=print.js></script><script src=workspace.js></script><script src=phone.js></script></body></html>
