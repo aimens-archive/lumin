@@ -67,3 +67,22 @@ function exercise(){
  assert.ok(new Set(settings).size>=6)
  console.log('Grading checks passed.')
 }
+
+function checkSceneLabels(){
+ function identify(colors){
+  const photo=new ImageData(96,60)
+  for(let y=0;y<60;y++)for(let x=0;x<96;x++)
+   photo.data.set([...colors(x/96,y/60),255],(96*y+x)*4)
+  const s=analyze(photo)
+  s.scene=scene(photo,s)
+  return inspectPhoto(photo,s,null)
+ }
+ const lake=identify((x,y)=>y<.53?[140,175,212]:[60,130,175])
+ assert.equal(lake.tag,'Waterside')
+ const street=identify((x,y)=>y<.32?[35,62,95]:x<.42?[22,48,80]:y<.49?[218,136,50]:[35,24,16])
+ assert.ok(street.counts[4]>.047,'A blue reflection alone should be ambiguous')
+ assert.equal(street.tag,'Night lights')
+ assert.equal(identify(()=>[34,32,37]).tag,'Low light')
+ console.log('Lake, reflected light and low-light scene labels passed.')
+}
+new Function('ImageData','assert',src+'\n('+checkSceneLabels+')()')(ImageData,assert)

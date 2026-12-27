@@ -185,7 +185,7 @@ function personalize(features){
 function describeGrade(p){
  let change=p.result.mid-p.qs[3],spread=p.result.hi-p.result.lo-(stats.hi-stats.lo)
  let light=change>4?'Lifted midtones':change< -4?'Softened bright midtones':'Kept the original brightness'
- let color=p.mono<.1?'kept neutral tones':p.face>.25?'protected skin tones':p.result.chroma>stats.chroma+3?'boosted muted colors':'balanced individual hues'
+ let color=p.mono<.1?'kept neutral tones':p.face>.25?(vision?.faces?'protected skin tones':'protected warm tones'):p.result.chroma>stats.chroma+3?'boosted muted colors':'balanced individual hues'
  $('desc').textContent=light+', '+(spread>9?'deepened contrast':spread< -9?'softened contrast':'preserved contrast')+' and '+color+'.'
  $('profile').textContent=(p.start.total>.06?'Your saved edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
  if($('decision'))$('decision').textContent=p.tried+' trials · '+(p.base.Intensity<=25?'Light touch':'Fitted to this photo')

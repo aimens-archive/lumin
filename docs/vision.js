@@ -52,6 +52,17 @@ function horizon(Y,w,h){
  return best>w*5&&best>total/33*1.32?deg:0
 }
 const regions=['Person','Skin','Sky','Foliage','Water','Lights','Clothing','Background','Face']
+// Blue reflections can occupy a large area of a street. Require a broad
+// horizontal band before using water as evidence for horizon correction.
+function broadWater(mask,w,h){
+ let rows=0
+ for(let y=Math.floor(h/2);y<h;y++){
+  let coverage=0
+  for(let x=0;x<w;x++)if(mask[y*w+x]>.2)coverage++
+  if(coverage>=w*.6)rows++
+ }
+ return rows>=Math.ceil(h*.08)
+}
 function inspectPhoto(im,s,person,faces=[]){
  const {width:w,height:h,data:d}=im,n=w*h
  let maps=regions.map(()=>new Float32Array(n)),Y=new Float32Array(n),hot=new Float32Array(n)
@@ -75,10 +86,21 @@ function inspectPhoto(im,s,person,faces=[]){
   mass+=weight;cx+=u*weight;cy+=v*weight
  }
  let [human,skin,sky,green,water,lights]=counts
- let tag=faces.length||human>.105&&person?'Portrait':s.mid<75&&lights>.005?'Night lights':water>.047&&sky>.04?'Waterside':green>.11?'Green landscape':s.warm>33&&lights>.025?'Golden light':sky>.085?'Open sky':s.mid<72?'Low light':s.scene.flat>.5?'Soft light':'Mixed light'
+ const waterside=water>.047&&sky>.04&&broadWater(maps[4],w,h)
+ const nightLights=s.mid<75&&(lights>.005||(s.hi-s.mid>80&&s.scene.features.gold>.15&&sky>.04))
+ let tag='Mixed light'
+ if(faces.length||human>.105&&person)tag='Portrait'
+ else if(nightLights)tag='Night lights'
+ else if(waterside)tag='Waterside'
+ else if(s.mid<72)tag='Low light'
+ else if(green>.11)tag='Green landscape'
+ else if(s.warm>33&&lights>.025)tag='Golden light'
+ else if(sky>.085)tag='Open sky'
+ else if(s.scene.flat>.5)tag='Soft light'
  let angle=horizon(Y,w,h),tip='Use the grid to check verticals and keep important details away from the edges.'
  if(mass&&human>.04&&(person||faces.length))tip=cx/mass<.25?'The person is close to the left edge. Leave a little space on that side.':cx/mass>.75?'The person is close to the right edge. Leave space on that side.':'Keep an eye near the upper grid line and leave room in the direction of the gaze.'
- else if(sky>.05||water>.03)tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
+ else if(tag==='Night lights')tip='Keep bright lights away from the edges and check reflections in the shadows.'
+ else if(tag==='Open sky'||tag==='Waterside')tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
  let radius=Math.max(1,Math.round(Math.min(w,h)/45))
  let glow=box(box(hot,w,h,radius),w,h,radius*2)
  return computeScene({maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person,net:inferPhoto(im)},s)
