@@ -1,4 +1,4 @@
-importScripts('network.js','vision.js','pro.js?v=10','studio.js?v=10','smart.js','adaptive.js','engine.js?v=10','color.js')
+importScripts('network.js?v=11','vision.js?v=11','pro.js?v=11','studio.js?v=11','smart.js?v=11','adaptive.js?v=11','engine.js?v=11','color.js?v=11')
 let proxy,job=0,batchValues,scopeThumb
 const channel=new MessageChannel()
 channel.port1.onmessage=e=>{if(e.data===job&&step)step()}

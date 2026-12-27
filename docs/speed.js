@@ -3,7 +3,7 @@ let exportTask=null,exportId=0,readyRank=null
 const pending=new Map()
 function getAnalyzer(){
  if(analyzer)return analyzer
- analyzer=new Worker('processor.js?v=10')
+ analyzer=new Worker('processor.js?v=11')
  analyzer.onmessage=({data:m})=>{
   if(m.type==='rank'){
    if(m.token===sequence&&readyRank===sequence&&picks[0]?.adaptive&&!batching){
@@ -139,7 +139,7 @@ function startPainter(img){
  quickImage.cacheable=true
  initLiveGPU()
  try{
-  painter=new Worker('processor.js?v=10')
+  painter=new Worker('processor.js?v=11')
   painter.onerror=()=>{stopPainter();render()}
   painter.onmessage=({data:m})=>{
    if(m.type==='error'){stopPainter();render();return}

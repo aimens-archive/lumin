@@ -81,14 +81,14 @@ for(let [name,path] of Object.entries(names)){
  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name
  b.onclick=()=>openTab(name);$('phoneNav').append(b)
 }
-function nudge(dir){
+function nudge(dir,repeating=false){
  let el=controls.get(activeKey);if(!el)return
- remember()
+ if(!repeating)remember()
  if(dir>0)el.stepUp();else if(dir<0)el.stepDown()
  else el.value=baseline(activeKey)
  el.dispatchEvent(new Event('input',{bubbles:true}))
 }
-$('less').onclick=()=>nudge(-1);$('plus').onclick=()=>nudge(1);$('phoneReset').onclick=()=>nudge(0)
+$('phoneReset').onclick=()=>nudge(0)
 $('mobileLab').onclick=()=>openTab(active==='Lab'?'Color':'Lab')
 $('phoneFrame').onclick=()=>openTab('Frame');$('phoneLut').onclick=()=>openTab('LUT')
 $('phoneRange').addEventListener('input',clearMask)
@@ -105,11 +105,72 @@ new MutationObserver(()=>{
  dock.inert=stage.classList.contains('working')
  if(!dock.inert&&groups[active])openTab(active)
 }).observe(stage,{attributes:true,attributeFilter:['aria-busy']})
+// Keep the current slider within thumb reach in full screen.
+const focusButton=document.createElement('button')
+focusButton.id='focusAdjust';focusButton.className='plain'
+focusButton.setAttribute('aria-label','Edit full screen')
+focusButton.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons.expand+'"/></svg>'
+$('phoneReadout').append(focusButton)
+function focusMode(on){
+ document.body.classList.toggle('focusEdit',!!(mobile&&on&&groups[active]))
+ resizePhoto()
+}
+focusButton.onclick=()=>$('expand').click()
+$('expand').addEventListener('click',()=>focusMode(true))
+$('exitZoom').addEventListener('click',()=>focusMode(false))
+$('sceneChip').onclick=()=>{
+ if(!vision||!source||stage.classList.contains('working'))return
+ const p=current
+ dialog(vision.tag,$('desc').textContent,'<div id="brief"></div>','Done',async()=>{})
+ const host=$('brief')
+ const swatch=labRow(host,'gradeSwatch')
+ for(const rgb of p.pal){
+  const sw=document.createElement('i');sw.style.background='rgb('+rgb.map(Math.round).join(',')+')';swatch.append(sw)
+ }
+ if(p.adaptive){
+  labCopy(host,$('profile').textContent)
+  const metrics=labRow(host,'briefMetrics')
+  for(const [name,x,y] of [['Shadows',stats.lo,p.result.lo],['Midtones',stats.mid,p.result.mid],['Highlights',stats.hi,p.result.hi]]){
+   const h=document.createElement('div');h.textContent=name
+   const value=document.createElement('strong');value.textContent=x+' → '+y;h.append(value);metrics.append(h)
+  }
+  labCopy(host,'Light levels before and after the automatic grade, before manual changes.')
+  toolButton(host,'Learn my edits',()=>{$('modal').close();$('teach').click()})
+  toolButton(host,'Compare two edits',()=>{$('modal').close();$('duel').click()})
+ }else if(p.count&&p.areas&&p.parts?.areas!==false){
+  const names=['skin','sky','foliage','water','background','shadows']
+  const shared=names.filter((_,i)=>p.areas[i][0]>.006&&vision.areas[i][0]>.006)
+  labCopy(host,shared.length?'Regions in common · '+shared.join(', '):'Using the overall palette.')
+ }else if($('why').textContent&&!$('why').hidden)labCopy(host,$('why').textContent)
+ labCopy(host,vision.tip)
+}
+// Hold a nudge button for fine adjustments. Undo the gesture in one step.
+for(const [id,direction] of [['plus',1],['less',-1]]){
+ const button=$(id)
+ let delay,repeat,pointer=null,repeated=false
+ const stop=()=>{
+  clearTimeout(delay);clearInterval(repeat)
+  if(pointer!==null){tracking.delete(pointer);pointer=null;if(!tracking.size&&!raf)refine()}
+ }
+ button.onpointerdown=e=>{
+  if(e.button||pointer!==null)return
+  pointer=e.pointerId;repeated=false;button.setPointerCapture(pointer)
+  delay=setTimeout(()=>{
+   if(pointer===null)return
+   repeated=true;tracking.add(pointer);remember()
+   repeat=setInterval(()=>nudge(direction,true),72)
+   nudge(direction,true)
+  },340)
+ }
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,stop)
+ window.addEventListener('blur',stop)
+ button.onclick=e=>{if(!repeated||!e.detail)nudge(direction);repeated=false}
+}
 function layout(){
  if(mobile===mq.matches)return
  mobile=mq.matches;document.body.classList.toggle('phoneMode',mobile)
  if(!mobile){
-  release();clearMask();while(moved.length)moved.pop()()
+  focusMode(false);release();clearMask();while(moved.length)moved.pop()()
   if(stage.classList.contains('zoom'))$('exitZoom').click();$('lab').hidden=true;switchPanel('develop')
   return
  }

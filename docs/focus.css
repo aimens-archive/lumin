@@ -1,0 +1,69 @@
+/* Phone workspace and the shared project sheet */
+#sceneChip{display:none}
+.phoneMode .tools #sceneChip{
+ display:flex;align-items:center;justify-content:center;background:transparent;
+ padding:0 2px;font-size:12px;line-height:1.2;color:#cfdbbf;gap:5px;
+ border:0;white-space:normal;min-width:0;min-height:40px;text-align:center
+}
+.phoneMode .tools #sceneChip:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--a);flex:none}
+.phoneMode .tools{gap:4px}
+.phoneMode .tools #compare svg,.phoneMode .tools #grid{display:none}
+.phoneMode #stage.working~.tools #sceneChip{visibility:hidden}
+.phoneMode #phoneSliders #focusAdjust{position:absolute;left:7px;top:calc(50% - 43px);height:38px;width:42px}
+.phoneMode #phoneReadout #phoneReset,.phoneMode #phoneReadout #focusAdjust{color:#b9bec4;padding:0;justify-content:center}
+.phoneMode #phoneReadout input[type=range]{cursor:ew-resize}
+.phoneMode #nudge button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.phoneMode #phoneChoice{scroll-snap-type:x proximity;scroll-padding-inline:12px}
+.phoneMode #phoneChoice button{scroll-snap-align:start;min-height:38px}
+.phoneMode #phoneChoice button[aria-pressed=true]{box-shadow:0 0 16px #b8ef7510}
+.phoneMode #phoneRange .row{font-weight:500;font-variant-numeric:tabular-nums}
+.phoneMode #phoneRange:focus-within output{color:#d9ffab}
+.phoneMode #phoneRange:active input::-webkit-slider-thumb{box-shadow:0 0 0 6px #c5fa8724}
+.phoneMode header,.phoneMode .tools,.phoneMode #phoneDock{-webkit-user-select:none;user-select:none}
+.phoneMode #projects{min-width:40px;justify-content:center;padding:0}
+.phoneMode #phoneMore #inspector #extras{padding-top:0}
+#brief button{margin:10px 0;width:100%;min-height:42px}
+.gradeSwatch{display:flex;overflow:hidden;border-radius:7px;height:20px;margin:12px 0 18px}
+.gradeSwatch i{flex:1}
+.briefMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.briefMetrics div{padding:10px 6px;border-radius:10px;background:#27292b;color:#b7b9bd;font-size:12px;text-align:center}
+.briefMetrics strong{display:block;margin-top:5px;color:var(--fg);font-weight:550;font-size:14px;white-space:nowrap}
+#syncProject{margin:16px 0;width:100%}
+#syncCode{padding:9px 10px;font-size:16px;border-radius:8px;border:1px solid #46474c;color:#fff;background:#111;width:100%;margin:7px 0}
+.syncActions{display:flex;gap:6px;flex-wrap:wrap}
+.syncActions button{flex:auto;padding:0 9px;min-height:42px;font-size:14px}
+#syncStatus{color:var(--a);font-size:14px;overflow-wrap:anywhere}
+#syncStatus:empty{display:none}
+#syncSlot,#sendProject{margin-bottom:9px}
+#clearCopy{color:#ffb3ac}
+#modal .parts{flex-wrap:wrap}
+.phoneMode #modal{padding:18px;overscroll-behavior:contain}
+.phoneMode #modal label{font-size:15px}
+.phoneMode #modal button{min-height:42px}
+.phoneMode.focusEdit{--focus-h:calc(151px + env(safe-area-inset-bottom))}
+.phoneMode.focusEdit #stage.zoom{bottom:var(--focus-h);height:calc(100dvh - var(--focus-h));padding-top:env(safe-area-inset-top)}
+.phoneMode.focusEdit #phoneDock{position:fixed;inset:auto 0 0;z-index:100;grid-template-rows:1fr;height:var(--focus-h);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#0c0d0e}
+.focusEdit #phoneDock #phoneNav,.focusEdit #phoneDock #focusAdjust{display:none}
+@media(max-width:366px){
+ .phoneMode .tools #mobileAuto svg,.phoneMode .tools #mobileLab svg{display:none}
+ .phoneMode .tools #sceneChip{font-size:11px}
+ .phoneMode .tools{padding:0 5px}
+ .phoneMode #phoneLooks .tabs{padding-inline:8px}
+ .phoneMode #phoneLooks .tabs .tab{font-size:12px}
+ .phoneMode #phoneLooks .tabs #learn svg{display:none}
+ .phoneMode #phoneLooks .tabs #learn{font-size:12px;padding-inline:6px}
+ .phoneMode #projects{min-width:30px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .phoneMode.focusEdit{--focus-h:calc(82px + env(safe-area-inset-bottom))}
+ .focusEdit #phoneChoice{display:none}
+ .phoneMode.focusEdit #phoneSliders{grid-template-rows:1fr;height:82px;padding:0}
+ .phoneMode.focusEdit #phoneReadout{width:min(100%,490px);margin:auto}
+ .phoneMode.focusEdit #phoneReset{top:-2px}
+ .phoneMode.focusEdit #nudge{top:31px;max-width:490px;margin:auto}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes revealTool{from{opacity:.54;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+ #phoneRange label,#phoneChoice,#phoneLooks,#brief,#modal[open]{animation:revealTool .135s ease-out}
+ #phoneNav button,#phoneChoice button{transition:background-color .13s,color .13s}
+}

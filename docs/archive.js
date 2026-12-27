@@ -70,9 +70,11 @@ async function projectList(){
  }catch{host.textContent='Enable browser storage to use projects.'}
 }
 function wireProjects(){
+ $('syncDevices').onclick=syncDialog
  $('projects').onclick=()=>{
   dialog('Projects','Save a new copy with the original photo and editable settings in this browser. Clearing site data removes saved projects.',
-   '<label>Project name<input type=text maxlength=64 id=projectName required></label><div class=projectList id=projectList></div>','Save new project',saveProject)
+   '<label>Project name<input type=text maxlength=64 id=projectName required></label><button type=button id=syncProject>Sync devices</button><div class=projectList id=projectList></div>','Save new project',saveProject)
+  $('syncProject').onclick=()=>{$('modal').close();syncDialog()}
   $('projectName').value=$('filename').textContent.replace(/\.[^.]+$/,'')
   projectList()
  }
