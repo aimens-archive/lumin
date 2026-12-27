@@ -16,7 +16,7 @@ for (const url of cached) {
   assert.ok(fs.existsSync('docs/' + url.slice(base.href.length)), url)
 }
 for (const match of html.matchAll(/(?:src|href)=["']?([^"' >]+)/g)) {
-  if (!match[1].startsWith('https://')) assert.ok(cached.has(new URL(match[1], base).href), match[1])
+  if (!match[1].startsWith('https://')) assert.ok(cached.has(new URL(match[1].split('?')[0], base).href), match[1])
 }
 for (const file of fs.readdirSync('docs', { recursive: true })) {
   if (!fs.statSync('docs/' + file).isFile() || ['.nojekyll', 'offline.js'].includes(file)) continue

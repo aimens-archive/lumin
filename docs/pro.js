@@ -99,11 +99,10 @@ function labTransform(l){
  }
 }
 let lastLabKey='',lastLabTransform
-function processLab(rendered,lab,quick){
+function processLab(rendered,lab){
  if(!labEnabled(lab))return
  const key=JSON.stringify([lab.hsl,lab.rgb,lab.wheels,lab.stock,lab.amount])
  if(key!==lastLabKey){lastLabTransform=labTransform(lab);lastLabKey=key}
- if(quick&&typeof previewGPU==='function'&&previewGPU(rendered,key,lastLabTransform))return
  for(let i=0;i<rendered.data.length;i+=4)lastLabTransform(rendered.data,i)
 }
 function filmTexture(image,stock,strength,row){
@@ -127,7 +126,7 @@ function finish(im,p,a=adj,offset=0,total=im.height,globalOnly=false,highPrecisi
  let result
  try{result=renderBase(im,p,a,offset,total,globalOnly)}
  finally{im.float=input}
- processLab(result,fx.lab,!!im.fastGPU&&!globalOnly)
+ processLab(result,fx.lab)
  if(!globalOnly&&fx.lab?.stock&&fx.lab.amount)filmTexture(result,fx.lab.stock,fx.lab.amount,offset)
  return highPrecision?result:displayPixels(result)
 }

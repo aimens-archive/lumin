@@ -104,7 +104,7 @@ function transformPhoto(){
  let w=viewport.clientWidth,h=viewport.clientHeight
  tx=clamp(tx,w*(1-zoom),0);ty=clamp(ty,h*(1-zoom),0)
  let transform='translate('+tx+'px,'+ty+'px) scale('+zoom+')'
- for(let el of [$('photo'),$('orig'),$('maskImage')])if(el.parentElement===viewport)el.style.transform=transform
+ for(let el of [$('photo'),$('livePreview'),$('orig'),$('maskImage')])if(el.parentElement===viewport)el.style.transform=transform
  $('zoomFit').textContent=zoom===1?'Fit':Math.round(100*zoom)+'%'
  $('zoomIn').disabled=zoom>=6;$('zoomOut').disabled=zoom<=1
  viewport.style.cursor=split?'ew-resize':zoom>1?'grab':'default'

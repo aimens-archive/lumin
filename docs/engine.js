@@ -42,9 +42,9 @@ function analyze(img){
  return {pal,lo:quantile(.02),mid:quantile(.5),hi:quantile(.98),chroma:chroma/count,warm:warm/count}
 }
 const defaults={Intensity:85,Exposure:0,Contrast:0,Highlights:0,Shadows:0,Whites:0,Blacks:0,Warmth:0,Tint:0,Vibrance:0,Saturation:0,Clarity:0,Fade:0,Grain:0,Vignette:0},adj={...defaults}
-function grade(img,p,a=adj,offset=0,total=img.height){
- if(p.adaptive)return adaptivePixels(img,p,a,offset,total)
- const d=img.data,out=allocateColorImage(img),o=out.data,mix=a.Intensity/100,exp=2**(a.Exposure/50),spread=stats.hi-stats.lo
+// Shared by the display shader and the full-resolution renderer.
+function lookTable(p,a){
+ const mix=a.Intensity/100,exp=2**(a.Exposure/50)
  const bands=toneOffsets(a)
  const S=stats.scene,gain=automatic?S.gain:1,bias=automatic?S.bias:0
  const sat=(1+a.Saturation/100)*(1+mix*((p.count?p.parts?.color===false?1:clamp((p.chroma+4)/(stats.chroma+4),.05,2):p.sat)-1))
@@ -64,6 +64,12 @@ function grade(img,p,a=adj,offset=0,total=img.height){
  if(automatic&&i>0)v=Math.max(v,table[i-1][0]+.01)
  table.push([v,...rgb.map((c,j)=>(c-l)*mix*(p.count?(p.parts?.color===false?0:.88):.58)*(automatic?.35+.65*weight:1))])
  }
+ return {table,sat}
+}
+function grade(img,p,a=adj,offset=0,total=img.height){
+ if(p.adaptive)return adaptivePixels(img,p,a,offset,total)
+ const d=img.data,out=allocateColorImage(img),o=out.data,S=stats.scene
+ const {table,sat}=lookTable(p,a)
  for(let i=0;i<d.length;i+=4){
  let y=lum(d[i],d[i+1],d[i+2]),c=table[Math.round(y)],n=i/4,x=(n%img.width+.5)/img.width-.5,h=(Math.floor(n/img.width)+offset+.5)/total-.5
  let vig=1-a.Vignette*.03*(x*x+h*h)**2,noise=a.Grain?grainAt((i>>2)+offset*img.width,img.width,y)*a.Grain*.74:0

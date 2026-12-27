@@ -20,7 +20,7 @@
 <div id=queue hidden><button id=earlier>Previous</button><small id=number></small><button id=later>Next</button><button id=batch>Grade all</button></div>
 <div id=stage class=stage>
  <div id=viewport>
- <canvas id=photo aria-label="Edited photo"></canvas><canvas id=orig aria-label="Original photo"></canvas>
+ <canvas id=photo aria-label="Edited photo"></canvas><canvas id=livePreview aria-hidden=true hidden></canvas><canvas id=orig aria-label="Original photo"></canvas>
  <div id=guides hidden></div>
  <div id=divider hidden role=slider tabindex=0 aria-label="Before and after" aria-valuemin=0 aria-valuemax=100><span data-i=move></span></div>
  <div id=beforeLabel>Original</div><div id=afterLabel>Edited</div>
@@ -88,4 +88,4 @@
 </aside></main>
 <input hidden type=file id=file multiple accept="image/*,.dng,.cr2,.cr3,.arw,.nef,.raf,.orf,.rw2,.pef,.srw,.nrw,.raw,.heic,.heif">
 <dialog id=modal><div class=row><h2 id=heading></h2><button class=plain onclick="modal.close()" aria-label=Close data-i=close></button></div><p id=info></p><form id=form><div id=fields></div><button class=primary id=submit></button></form></dialog><div hidden id=toast></div>
-<script src=network.js></script><script src=vision.js></script><script src=pro.js></script><script src=studio.js></script><script src=smart.js></script><script src=adaptive.js></script><script src=engine.js></script><script src=color.js></script><script src=speed.js></script><script src=app.js></script><script src=lab.js></script><script src=archive.js></script><script src=experience.js></script><script src=print.js></script><script src=workspace.js></script><script src=phone.js></script></body></html>
+<script src=network.js></script><script src=vision.js></script><script src="pro.js?v=10"></script><script src="studio.js?v=10"></script><script src=smart.js></script><script src=adaptive.js></script><script src="engine.js?v=10"></script><script src=color.js></script><script src="gpu.js?v=10"></script><script src="speed.js?v=10"></script><script src=app.js></script><script src=lab.js></script><script src=archive.js></script><script src=experience.js></script><script src=print.js></script><script src="workspace.js?v=10"></script><script src=phone.js></script></body></html>

@@ -41,7 +41,7 @@ function applyCube(data,i,lut,t){
  let x=Math.min(n-2,ax|0),y=Math.min(n-2,ay|0),z=Math.min(n-2,az|0),j=3*(x+n*(y+n*z)),s=3*n,d=s*n
  for(let k=0;k<3;k++,j++)data[i+k]=mix2(data[i+k],255*mix2(interpolate(L,j,j+3,j+s,j+s+3,ax-x,ay-y),interpolate(L,j+d,j+d+3,j+d+s,j+d+s+3,ax-x,ay-y),az-z),t)
 }
-function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
+function effectiveAdjustments(p,a){
  // Scale the fitted recipe with its intensity. Independent manual changes
  // remain available even with the automatic correction dialed all the way down.
  if(p.adaptive&&p.blendBase&&a.Intensity!==100){
@@ -49,6 +49,10 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
   a={...a}
   for(let k in p.blendBase)if(k!=='Intensity')a[k]=clamp(a[k]-p.blendBase[k]*scale,['Fade','Grain','Vignette'].includes(k)?0:-100,100)
  }
+ return a
+}
+function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
+ a=effectiveAdjustments(p,a)
  let rendered=grade(im,p,a,offset,total),o=rendered.data,d=im.data,V=vision
  if(!V)return rendered
  const cached=im.regionData&&im.areas&&im.regionsFor===V
