@@ -1,0 +1,145 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const { chromium } = require('playwright')
+
+async function run() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: ['--enable-unsafe-swiftshader']
+  })
+  const errors = [], copies = new Map()
+  let requests = 0
+  async function open() {
+    const page = await browser.newPage({
+      viewport: { width: 393, height: 852 }, isMobile: true,
+      hasTouch: true, serviceWorkers: 'block'
+    })
+    page.setDefaultTimeout(30000)
+    page.on('pageerror', e => errors.push(e.message))
+    // No test data leaves localhost. Use separate browser storage per device.
+    await page.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.hostname === '127.0.0.1') return route.continue()
+      if (url.pathname !== '/rest/v1/rpc/lumin_sync') return route.abort()
+      requests++
+      const { token, place, operation, body } = request.postDataJSON()
+      const key = token + ':' + place
+      if (operation === 'write') copies.set(key, { body, revision: 1, changed: new Date().toISOString() })
+      if (operation === 'remove') copies.delete(key)
+      return route.fulfill({ json: operation === 'remove' ? { removed: true } : copies.get(key) || {} })
+    })
+    await page.goto('http://127.0.0.1:8275/')
+    await page.waitForFunction(() => document.querySelector('#decision').textContent.includes('trials')
+      && document.querySelector('#mapping').hidden)
+    assert.match(await page.textContent('#sceneChip'), /Night lights/)
+    return page
+  }
+  const submit = async page => {
+    await page.tap('#submit')
+    await page.waitForSelector('#modal', { state: 'hidden' })
+  }
+  const sync = async page => {
+    await page.tap('#projects')
+    await page.tap('#syncProject')
+    await page.waitForSelector('#syncCode')
+  }
+  const status = (page, message) => page.waitForFunction(
+    text => document.querySelector('#syncStatus').textContent.startsWith(text), message)
+  try {
+    const page = await open()
+    console.log('Scene and initial grade passed')
+    await page.tap('#sceneChip')
+    await page.waitForSelector('.briefMetrics')
+    await submit(page)
+    await page.tap('[data-section=Light]')
+    await page.tap('#focusAdjust')
+    await page.waitForSelector('body.focusEdit #Exposure')
+    for (const [width, height] of [[320,568], [430,932], [393,852]]) {
+      await page.setViewportSize({ width, height })
+      const rect = await page.locator('#Exposure').boundingBox()
+      assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height)
+      const photo = await page.locator('#photo').boundingBox()
+      assert.ok(photo && photo.height > 100 && photo.y + photo.height <= rect.y + 1)
+    }
+    const slider = page.locator('#Exposure')
+    const start = await slider.inputValue()
+    const { x, y, width, height } = await slider.boundingBox()
+    await page.mouse.move(x + width * .45, y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + width * .74, y + height / 2, { steps: 6 })
+    await page.waitForFunction(() => !document.querySelector('#livePreview').hidden ||
+      (document.querySelector('#photo').width > 0 && document.querySelector('#photo').width <= 240))
+    assert.notEqual(await slider.inputValue(), start)
+    await page.mouse.up()
+    await page.tap('#exitZoom')
+    await page.tap('#undo')
+    assert.equal(await slider.inputValue(), start)
+    console.log('Phone layout, preview during drag and undo passed')
+    await page.tap('[data-section=Looks]')
+    await page.tap('#learn')
+    await page.fill('#nickname', 'Evening')
+    await page.setInputFiles('#refs', 'docs/sample.jpg')
+    assert.ok(await page.isChecked('#refareas'))
+    await submit(page)
+    assert.match(await page.textContent('#look'), /Evening/)
+    await page.tap('[data-section=Light]')
+    await page.tap('#plus')
+    const held = await slider.inputValue()
+    await page.tap('#projects')
+    await page.fill('#projectName', 'Street lights')
+    await submit(page)
+    await sync(page)
+    await page.tap('#newCode')
+    const code = await page.inputValue('#syncCode')
+    assert.equal(code.length, 43)
+    assert.equal(requests, 0)
+    await page.tap('#sendCopy')
+    await status(page, 'Sent.')
+    await page.selectOption('#syncSlot', '1')
+    page.once('dialog', d => d.dismiss())
+    await page.tap('#sendCopy')
+    await status(page, 'No photo sent.')
+    assert.equal(copies.size, 1)
+    page.once('dialog', d => d.accept())
+    await page.tap('#sendCopy')
+    await status(page, 'Sent.')
+    assert.equal(copies.size, 2)
+    assert.ok(!JSON.stringify([...copies]).includes(code))
+    await page.close()
+    console.log('Reference match, local save and opt-in transfer passed')
+    const second = await open()
+    await sync(second)
+    await second.fill('#syncCode', code)
+    await second.tap('#receiveCopy')
+    await status(second, 'Preferences merged.')
+    await second.selectOption('#syncSlot', '1')
+    await second.tap('#receiveCopy')
+    await status(second, 'Received.')
+    second.once('dialog', d => d.accept())
+    await second.tap('#clearCopy')
+    await status(second, 'Cloud copy removed.')
+    assert.equal(copies.size, 1)
+    await submit(second)
+    await second.tap('#projects')
+    await second.getByText('Street lights', { exact: true }).tap()
+    await second.waitForFunction(() => document.querySelector('#look').textContent.includes('Evening'))
+    await second.tap('[data-section=Light]')
+    assert.equal(await second.inputValue('#Exposure'), held)
+    await second.setViewportSize({ width: 1365, height: 820 })
+    await second.waitForSelector('body:not(.phoneMode) #save')
+    await second.click('#save')
+    const downloading = second.waitForEvent('download')
+    await second.click('#submit')
+    const file = await downloading
+    const jpeg = fs.readFileSync(await file.path())
+    assert.equal(jpeg.readUInt16BE(0), 0xffd8)
+    assert.equal(jpeg.readUInt16BE(jpeg.length - 2), 0xffd9)
+    assert.ok(jpeg.length > 10000)
+    assert.deepEqual(errors, [])
+    console.log('Second device, restored edit and JPEG export passed')
+  } finally {
+    await browser.close()
+  }
+}
+run().catch(err => { console.error(err); process.exitCode = 1 })

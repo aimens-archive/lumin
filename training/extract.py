@@ -1,6 +1,6 @@
 """Extract global color statistics from pairs of attributed photo revisions.
 Pass a directory containing <Commons page ID>-0.jpg (newer) and -1.jpg
-(older), using the timestamps in CREDITS.md. Reads pixels only for sampling.
+(older), using the timestamps in sources.csv. Reads pixels only for sampling.
 """
 import csv, gzip
 from pathlib import Path
