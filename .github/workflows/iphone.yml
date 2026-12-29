@@ -1,0 +1,31 @@
+name: iPhone build
+on:
+  push:
+    paths: ['ios/**', 'docs/network.js', 'docs/vision.js', '.github/workflows/iphone.yml']
+  pull_request:
+    paths: ['ios/**', 'docs/network.js', 'docs/vision.js', '.github/workflows/iphone.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build for iPhone and simulator
+        run: |
+          for sdk in iphoneos iphonesimulator; do
+            xcodebuild -project ios/Lumin.xcodeproj -target Lumin -configuration Release -sdk "$sdk" CODE_SIGNING_ALLOWED=NO SYMROOT="$RUNNER_TEMP/build" build
+            cd "$RUNNER_TEMP/build/Release-$sdk"
+            test -f Lumin.app/network.js
+            test -f Lumin.app/vision.js
+            ditto -c -k --keepParent Lumin.app "$GITHUB_WORKSPACE/Lumin-$sdk.zip"
+            cd "$GITHUB_WORKSPACE"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumin-unsigned
+          path: Lumin-*.zip
+          retention-days: 7
