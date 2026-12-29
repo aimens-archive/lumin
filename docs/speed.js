@@ -3,7 +3,7 @@ let exportTask=null,exportId=0,readyRank=null
 const pending=new Map()
 function getAnalyzer(){
  if(analyzer)return analyzer
- analyzer=new Worker('processor.js?v=11')
+ analyzer=new Worker('processor.js?v=12')
  analyzer.onmessage=({data:m})=>{
   if(m.type==='rank'){
    if(m.token===sequence&&readyRank===sequence&&picks[0]?.adaptive&&!batching){
@@ -28,10 +28,27 @@ function compute(data){
   let w=getAnalyzer();pending.set(data.token,{resolve,reject});w.postMessage(data)
  })
 }
+// Keep heavy segmentation separate from interactive grading and exports.
+let detector,detectID=0
+const detections=new Map()
+function dropDetector(){
+ detector?.terminate();detector=null
+ for(let done of [...detections.values()])done(null)
+}
 async function detectFaces(im,id){
- if(typeof OffscreenCanvas!=='undefined'){
-  try{return (await compute({type:'faces',token:id,im})).faces}catch{}
- }
+ if(typeof OffscreenCanvas!=='undefined')try{
+  if(!detector){
+   detector=new Worker('processor.js?v=12')
+   detector.onerror=dropDetector
+   detector.onmessage=({data})=>detections.get(data.token)?.(data.faces)
+  }
+  const faces=await new Promise(resolve=>{
+   const token=++detectID,timer=setTimeout(dropDetector,25000)
+   detections.set(token,faces=>{clearTimeout(timer);detections.delete(token);resolve(faces)})
+   detector.postMessage({type:'faces',token,im})
+  })
+  if(faces)return faces
+ }catch{dropDetector()}
  return faceBoxes(im)
 }
 async function processPhoto(thumb,t,person,faces,id){
@@ -47,9 +64,9 @@ async function refineRegions(token,thumb,sceneStats){
  $('mapping').hidden=false
  try{
   const [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,token)])
-  if(token!==sequence||(!person&&!faces.length))return
+  if(token!==sequence||(!person&&!faces.length&&!faces.segments))return
   const shouldFit=()=>automatic&&!historyList.length&&!future.length&&current===picks[0]&&current?.adaptive&&!sessionEdits.has(editingFile)
-  const {vision:updated,grade}=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces,tiny,lessons,auto:shouldFit()})
+  const {vision:updated,grade}=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces,tiny,lessons,taste,auto:shouldFit()})
    .catch(()=>({vision:inspectPhoto(thumb,sceneStats,person,faces)}))
   // Never change maps across strips of the same export.
   while(token===sequence&&(busy||batching||tracking.size))await new Promise(r=>setTimeout(r,100))
@@ -139,7 +156,7 @@ function startPainter(img){
  quickImage.cacheable=true
  initLiveGPU()
  try{
-  painter=new Worker('processor.js?v=11')
+  painter=new Worker('processor.js?v=12')
   painter.onerror=()=>{stopPainter();render()}
   painter.onmessage=({data:m})=>{
    if(m.type==='error'){stopPainter();render();return}

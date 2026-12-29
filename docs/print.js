@@ -14,10 +14,16 @@ function pngChunk(type,data){
  view.setUint32(data.length+8,(crc^0xffffffff)>>>0)
  return out
 }
-function pngStream(w,h){
+// Matrix/TRC profile made with LittleCMS 2, D65 and the Display P3
+// primaries. The PNG profile payload is already zlib-compressed.
+const p3Profile='eNqV0M8rRFEUwPHvzBDNjJBREjULZMGGwmIUM1NKFuNX+bV588YwNW+83ptJys4/MOUvIGUnlhPF0lIpNmJjJStKSrrOnVEjZeHW7X7ueeec7jvgjWRNy60ZAyuXd2YmouGFxaVw3RNBOmmiFY9huvZ4IjHFn+vtBo8+r/t1L/63AqlV1wRPvThi2k5eHBcPbeZt7W1xyFw3UuKiuM+RB4rPdDxZ8ZX2WsWP2s7cTEz8Lg6v/XDyh811xwJvm7jLyhbM7/foPwmu5uZndY7sDqYoYJEhJ/e4nC42WQy25J5g8I/a9nJtQmqTkp3BlOwUG9LJKPdCz/n3/Nz04EClUzAKtfdKvXZD3S58FpX62FPqcx98d3CRq9bvPMDouVLqtBrrHYHmAFyWqrHJczgZBn/JNhyjHPLJ9qbT8HIIDYvQIrP0L1dm8/2doxBMP0PsFo4PoEfyG1e+ACbVaSQ='
+function gamutTag(){
+ return pngChunk('iCCP',Uint8Array.from('Display P3\0\0'+atob(p3Profile),c=>c.charCodeAt(0)))
+}
+function pngStream(w,h,wide=false){
  const head=new Uint8Array(13),v=new DataView(head.buffer)
  v.setUint32(0,w);v.setUint32(4,h);head[8]=16;head[9]=6
- let chunks=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',head),pngChunk('sRGB',new Uint8Array([0]))]
+ let chunks=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',head),wide?gamutTag():pngChunk('sRGB',new Uint8Array([0]))]
  const encoder=new CompressionStream('deflate'),sink=encoder.writable.getWriter()
  const done=encoder.readable.pipeTo(new WritableStream({write(bytes){chunks.push(pngChunk('IDAT',bytes))}}))
  return {
@@ -50,8 +56,55 @@ function rawStrip(img,w,h,start,count){
  }
  return {data,width:w,height:count}
 }
-async function print16(img,w,h){
- const png=pngStream(w,h),c=document.createElement('canvas')
+function p3Context(){
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=1
+ try{
+  const ctx=canvas.getContext('2d',{colorSpace:'display-p3',willReadFrequently:true})
+  return ctx?.getImageData(0,0,1,{colorSpace:'display-p3'}).colorSpace==='display-p3'?ctx:null
+ }catch{return null}
+}
+const linearLut=Float32Array.from({length:4097},(_,i)=>{
+ const v=i/4096
+ return v<=.04045?v/12.92:((v+.055)/1.055)**2.4
+})
+const encodeLut=Float32Array.from({length:16385},(_,i)=>{
+ const x=i/16384
+ return 255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)
+})
+function lutAt(table,x){
+ const k=Math.min(table.length-2,x|0)
+ return table[k]+(x-k)*(table[k+1]-table[k])
+}
+function p3Values(data,i,to){
+ const r=lutAt(linearLut,clamp(data[i])*4096/255),g=lutAt(linearLut,clamp(data[i+1])*4096/255),b=lutAt(linearLut,clamp(data[i+2])*4096/255)
+ to[0]=lutAt(encodeLut,(.822462*r+.177538*g)*16384)
+ to[1]=lutAt(encodeLut,(.033194*r+.966806*g)*16384)
+ to[2]=lutAt(encodeLut,(.017083*r+.072397*g+.91052*b)*16384)
+}
+// The editor works in sRGB. Preserve the original wide-gamut component
+// beyond a clipped sRGB channel, attenuated by deliberate desaturation.
+function mapDisplayP3(result,input,wide,amount){
+ const out=[0,0,0],before=[0,0,0]
+ for(let i=0;i<result.length;i+=4){
+  p3Values(result,i,out)
+  if(wide&&amount&&(input[i]<1||input[i]>254||input[i+1]<1||input[i+1]>254||input[i+2]<1||input[i+2]>254)){
+   p3Values(input,i,before)
+   for(let k=0;k<3;k++){
+    const delta=wide[i+k]-before[k]
+    if(Math.abs(delta)>1)out[k]+=delta*amount
+   }
+  }
+  result[i]=out[0];result[i+1]=out[1];result[i+2]=out[2]
+ }
+}
+async function print16(img,w,h,wide=false){
+ const png=pngStream(w,h,wide),c=document.createElement('canvas')
+ const gamut=wide&&!img.sensor?p3Context():null
+ if(gamut)gamut.canvas.width=w
+ const mono=current.monochrome||current.sat===0
+ const keep=wide?unit(1+adj.Saturation/100)*(mono?1-adj.Intensity/100:1)*
+   (fx.lab.stock===4?1-fx.lab.amount/100:1)*(activeLut?1-fx.Mix/100:1):0
  c.width=w
  const ctx=c.getContext('2d',{willReadFrequently:true})
  if(!ctx)throw Error('Canvas unavailable')
@@ -72,6 +125,15 @@ async function print16(img,w,h){
     part=ctx.getImageData(0,0,w,end-start)
    }
    let result=(await exportPart(part,start,h,true)).data
+   if(wide){
+    let original=null
+    if(gamut&&keep){
+     gamut.canvas.height=end-start
+     gamut.drawImage(img,0,-start,w,h)
+     original=gamut.getImageData(0,0,w,end-start,{colorSpace:'display-p3'}).data
+    }
+    mapDisplayP3(result,part.data,original,keep)
+   }
    if(a){
     let rotated=new Float32Array(rows*w*4)
     for(let row=0,i=0;row<rows;row++)for(let x=0;x<w;x++){
@@ -87,7 +149,7 @@ async function print16(img,w,h){
    if(typeof document!=='undefined'&&$('submit'))$('submit').textContent='Rendering '+Math.round((y+rows)/h*100)+'%'
   }
   return await png.close()
- }finally{c.width=1}
+ }finally{c.width=1;if(gamut)gamut.canvas.width=1}
 }
 async function exportPhoto(){
  if(!source)return notify('Open a photo first.')
@@ -95,7 +157,7 @@ async function exportPhoto(){
  const full=Math.max(source.width,source.height)
  let W,H
  function configure(){
-  const high=$('format').value==='png16'
+  const p3=$('format').value==='p3',high=p3||$('format').value==='png16'
   const scale=!high&&mobile?Math.min(1,Math.sqrt(16000000/(source.width*source.height)),8192/full):1
   W=Math.max(1,Math.floor(source.width*scale));H=Math.max(1,Math.floor(source.height*scale))
   const length=Math.max(W,H),select=$('outputSize')
@@ -103,18 +165,18 @@ async function exportPhoto(){
   for(let n of [3072,2048,1350,1080])if(n<length)select.add(new Option(n+' px',n))
   select.onchange=()=>{
    const ratio=+select.value/length||1
-   $('info').textContent=Math.max(1,Math.round(W*ratio))+' × '+Math.max(1,Math.round(H*ratio))+' pixels'+(scale<1?' · Choose 16-bit PNG for full dimensions':high?' · High precision, larger file':'')
+   $('info').textContent=Math.max(1,Math.round(W*ratio))+' × '+Math.max(1,Math.round(H*ratio))+' pixels'+(scale<1?' · Choose 16-bit PNG for full dimensions':p3?' · Display P3 SDR · Preview in sRGB':high?' · High precision, larger file':'')
   }
   select.onchange()
  }
  const allow16=typeof CompressionStream==='function'&&typeof WritableStream==='function'
- dialog('Export photo','','<label>Format<select id=format><option value=jpeg>JPEG · High quality</option><option value=png>PNG · 8-bit</option>'+(allow16?'<option value=png16>PNG · 16-bit, full dimensions</option>':'')+'<option value=webp>WebP</option></select></label><label>Long edge<select id=outputSize></select></label>',mobile?'Prepare photo':'Download photo',async()=>{
+ dialog('Export photo','','<label>Format<select id=format><option value=jpeg>JPEG · High quality</option><option value=png>PNG · 8-bit</option>'+(allow16?'<option value=png16>PNG · 16-bit, full dimensions</option>'+(p3Context()?'<option value=p3>PNG · 16-bit Display P3</option>':''):'')+'<option value=webp>WebP</option></select></label><label>Long edge<select id=outputSize></select></label>',mobile?'Prepare photo':'Download photo',async()=>{
   const type=$('format').value,scale=+$('outputSize').value/Math.max(W,H)||1
   const w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale))
   const c=document.createElement('canvas')
   try{
    let blob
-   if(type==='png16')blob=await print16(source,w,h)
+   if(type==='png16'||type==='p3')blob=await print16(source,w,h,type==='p3')
    else{
     c.width=w;c.height=h
     const ctx=c.getContext('2d',{willReadFrequently:true})

@@ -37,7 +37,23 @@ function computeScene(V,s){
  })
  const warmth=V.Y.map((y,i)=>subject?(V.maps[0][i]*2-V.maps[7][i]*(dusk?1:3))*strength*unit(y/50)*unit((255-y)/60):0)
  const guard=V.maps[1].map((t,i)=>Math.max(t,V.maps[8][i]*.9))
- return {...V,tag:sceneName,lift,warmth,guard,preserve,dim,means}
+ // Build a soft dodge and burn map at analysis resolution. Follow existing
+ // direction of light and fall back to a gentle central lift on distant scenes.
+ let left=0,right=0,objectMass=0
+ for(let i=0;i<V.Y.length;i++){
+  if(i%V.w<V.w/2)left+=V.Y[i];else right+=V.Y[i]
+  objectMass+=V.depth?.[i]||0
+ }
+ const focus=objectMass>V.Y.length*.026,key=clamp((right-left)/V.Y.length/24,-1,1)
+ const field=V.Y.map((y,i)=>{
+  const x=(i%V.w+.5)/V.w-.5,z=(Math.floor(i/V.w)+.5)/V.h-.5
+  const radial=smooth(1-(x*x+z*z)*3.75)
+  const main=subject?unit(V.maps[0][i]*.76+V.maps[8][i]*.55):focus?Math.max(V.depth[i],V.maps[0][i]*.62):radial*.8
+  const roll=smooth(y/38)*smooth((255-y)/85)
+  return roll*(main*(23-10*x*key)*(1-.38*V.maps[5][i])-(1-main)*(7+7*(1-radial)))
+ })
+ const relight=box(field,V.w,V.h,Math.max(1,Math.round(Math.min(V.w,V.h)/35)))
+ return {...V,tag:sceneName,lift,warmth,guard,preserve,dim,means,relight,focus}
 }
 function grainAt(n,w,y){
  const x=n%w,k=Math.floor(n/w)

@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Parse native iPhone sources
+        run: swiftc -frontend -parse ios/Lumin.swift
       - name: Install browser tests
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1

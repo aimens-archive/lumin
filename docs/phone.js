@@ -8,7 +8,7 @@ const names={
  Effects:icons.spark,Masks:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 3v18M12 8l4-4M12 13l7-7M12 18l9-9M15 20l6-6',
  More:'M5 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8M12 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8M19 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8'
 }
-const groups={Light:['Exposure','Contrast','Highlights','Shadows','Whites','Blacks','Intensity'],Color:['Warmth','Tint','Vibrance','Saturation','Intensity'],Effects:['Clarity','Fade','Grain','Bloom','Halation','Diffusion','Denoise','Lens','Vignette'],Masks:['z8','z0','z1','z7','z2','z3','z4','z5','z6'],Frame:['Angle'],LUT:['Mix']}
+const groups={Light:['Exposure','Relight','Contrast','Highlights','Shadows','Whites','Blacks','Intensity'],Color:['Warmth','Tint','Vibrance','Saturation','Intensity'],Effects:['Clarity','Fade','Grain','Bloom','Halation','Diffusion','Denoise','Lens','Vignette'],Masks:['z8','z0','z1','z7','z2','z3','z4','z5','z6'],Frame:['Angle'],LUT:['Mix']}
 const controls=new Map()
 document.querySelectorAll('input[type=range]').forEach(el=>controls.set(el.id||el.dataset.fx,el))
 const dock=document.createElement('div');dock.id='phoneDock'
@@ -142,6 +142,7 @@ $('sceneChip').onclick=()=>{
   const shared=names.filter((_,i)=>p.areas[i][0]>.006&&vision.areas[i][0]>.006)
   labCopy(host,shared.length?'Regions in common · '+shared.join(', '):'Using the overall palette.')
  }else if($('why').textContent&&!$('why').hidden)labCopy(host,$('why').textContent)
+ if(vision.objects?.length)labCopy(host,'Detected · '+vision.objects.join(', '))
  labCopy(host,vision.tip)
 }
 // Hold a nudge button for fine adjustments. Undo the gesture in one step.

@@ -53,11 +53,14 @@ function harmony(angle){
  return {name:'Color echo',kind:'warm',pal,sat:1.12,contrast:1.1,lift:3,description:'Complementary colors built from this photo.'}
 }
 function quality(im,original){
+ let tones=new Uint32Array(256),difference=0,red=0,green=0,blue=0,dark=0,bright=0
  let d=im.data,base=original.data,n=0,sum=0,sq=0,sat=0,clip=0,crush=0,shift=0,skin=0,texture=0,hist=new Float32Array(32),opp=0,oa=0,ob=0
  for(let i=0;i<d.length;i+=4){
  if(d[i+3]<100)continue
  let r=d[i],g=d[i+1],b=d[i+2],l=lum(r,g,b),c=Math.max(r,g,b)-Math.min(r,g,b)
  n++;sum+=l;sq+=l*l;sat+=c;hist[l>>3]++
+ difference+=Math.abs(r-base[i])+Math.abs(g-base[i+1])+Math.abs(b-base[i+2])
+ tones[Math.round(l)]++;red+=r-l;green+=g-l;blue+=b-l;dark+=l<16.575;bright+=l>239.7
  clip+=(r===255||!r)+(g===255||!g)+(b===255||!b);crush+=l<6||l>250
  if(i>=4)texture+=Math.min(24,Math.abs(l-lum(d[i-4],d[i-3],d[i-2])))
  let t=complexion(base[i],base[i+1],base[i+2]);skin+=t
@@ -66,7 +69,11 @@ function quality(im,original){
  opp+=x*x+y*y;oa+=x;ob+=y
  }
  let entropy=0;for(let v of hist)if(v)entropy-=v/n*Math.log2(v/n)
- return {mean:sum/n,sd:Math.sqrt(Math.max(0,sq/n-(sum/n)**2)),color:sat/n,clip:clip/n,crush:crush/n,shift:shift/(skin+n*.035),texture:texture/n,entropy,separation:Math.sqrt(Math.max(0,opp/n-(oa/n)**2-(ob/n)**2))}
+ n=Math.max(n,1)
+ const sd=Math.sqrt(Math.max(0,sq/n-(sum/n)**2))
+ const quantile=f=>{let count=0;return tones.findIndex(x=>(count+=x)>=f*n)/255}
+ const merit=gradeLikelihood([...[.05,.25,.5,.75,.95].map(quantile),sd/255,...[sat,red,green,blue].map(x=>x/n/255),dark/n,bright/n])
+ return {merit,change:difference/(3*n),mean:sum/n,sd,color:sat/n,clip:clip/n,crush:crush/n,shift:shift/(skin+n*.035),texture:texture/n,entropy,separation:Math.sqrt(Math.max(0,opp/n-(oa/n)**2-(ob/n)**2))}
 }
 let taste={}
 try{taste=JSON.parse(localStorage.luminTaste||'{}')}catch{}
@@ -98,7 +105,7 @@ function rank(test){
  let mono=p.sat===0,match=p.count?.32:F[p.kind]||0
  let desired=base.color<6?base.color:clamp(base.color*1.08+10,22,84)
  let pref=taste[tasteKey(p)]
- let score=match*8+strength*.018+tasteScore(pref,F,sceneVector(vision))
+ let score=4*(q.merit-base.merit)+match*8+strength*.018+tasteScore(pref,F,sceneVector(vision))
  if(p.kind==='green'&&F.green>.5)score+=2
  if(p.kind==='skin')score+=F.skin*2
  if(p.kind==='bright')score-=3*(1-F.bright)

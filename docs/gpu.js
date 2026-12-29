@@ -20,8 +20,9 @@ uniform vec3 domainMin, domainSpan, hsl[8], wheels[3];
 uniform vec4 local[9], stock;
 uniform vec2 matches[12];
 uniform bool regionMatch;
-uniform vec3 areaRGB[6];
-uniform float gains[12], saturation, mixLUT, lens, protection, textureAmount;
+uniform vec3 areaRGB[6], lightRGB[3];
+uniform bool lightMatch;
+uniform float relight, gains[12], saturation, mixLUT, lens, protection, textureAmount;
 uniform bvec4 curveOn;
 uniform bool adaptive, autoLight, matchTone, matchColor, guardSkin, floatLab, useHsl, useCurves;
 out vec4 pixel;
@@ -173,15 +174,20 @@ void main(){
   vec3 delta=meta.y*areaRGB[0]+x.z*areaRGB[1]+x.w*areaRGB[2]+z.x*areaRGB[3]+bg*areaRGB[4]+shade*areaRGB[5];
   outColor=limited(outColor+delta*intensity*ramp(y/32.)*ramp((255.-y)/38.));
  }
- if(regionMatch||matchTone||matchColor||textureAmount>0.)v=luma(outColor);
+ if(lightMatch){
+  float low=ramp((139.-y)/98.),high=ramp((y-113.)/99.);
+  vec3 tint=low*lightRGB[0]+(1.-low-high)*lightRGB[1]+high*lightRGB[2];
+  outColor=limited(outColor+tint*intensity*(1.-meta.y*.85)*ramp(y/32.)*ramp((255.-y)/36.));
+ }
+ if(lightMatch||regionMatch||matchTone||matchColor||textureAmount>0.)v=luma(outColor);
  vec4 region=x.x*local[0]+x.y*local[1]+x.z*local[2]+x.w*local[3]
              +z.x*local[4]+z.y*local[5]+z.z*local[6]+z.w*local[7]+meta.x*local[8];
- float correction=region.x+region.w*(v-120.);
+ float correction=region.x+region.w*(v-120.)+relight*meta.w;
  float warm=region.y;
  if(adaptive){correction+=intensity*data.x;warm+=intensity*data.y;}
  outColor=limited(outColor+vec3(warm,0.,-warm)+(outColor-v)*region.z);
  if(guardSkin&&meta.y*protection>.01){
-  float over=sat((abs(outColor.r-outColor.b-c.r+c.b)-9.)/36.)*meta.y*protection*color.w;
+  float over=sat((max(abs(outColor.r-outColor.b-c.r+c.b),abs(2.*outColor.g-outColor.r-outColor.b-2.*c.g+c.r+c.b)*.7)-6.)/29.)*meta.y*protection*color.w;
   outColor=limited(mix(outColor,v+c-y,over));
  }
  float delta=data.w-y;
@@ -283,7 +289,7 @@ function createLivePreview(canvas){
    planes(2,w,h,v.lift,v.warmth,v.glow,v.soft)
    planes(3,w,h,...maps.slice(0,4))
    planes(4,w,h,...maps.slice(4,8))
-   planes(5,w,h,maps[8],v.guard,stats.scene.local)
+   planes(5,w,h,maps[8],v.guard,stats.scene.local,v.relight)
    analysis=v;changed=true
   }
   if(p.adaptive&&p.layers!==recipeLayers){
@@ -309,6 +315,9 @@ function createLivePreview(canvas){
   scalar('saturation',look?.sat??1)
   flag('matchTone',reference&&p.parts?.tone!==false)
   flag('matchColor',reference&&p.parts?.color!==false)
+  const light=reference&&lightCorrections(p,analysis)
+  flag('lightMatch',light)
+  if(light)rgb('lightRGB[0]',light.flat())
   const areas=reference&&regionCorrections(p,analysis)
   flag('regionMatch',areas)
   if(areas)rgb('areaRGB[0]',areas.flat())
@@ -358,6 +367,7 @@ function createLivePreview(canvas){
   }else vec('sceneGrade',s.flat,s.pale,0,0)
   rgb('balance',p.adaptive?p.wb:s.wb)
   scalar('protection',l.protect*.01)
+  scalar('relight',(fx.Relight||0)*.01+(p.adaptive?(p.keyFill||0)*a.Intensity*.01:0))
   flag('guardSkin',a.Intensity&&(p.adaptive||p.match||p.sat!==0)&&!p.monochrome)
   gl.uniform4fv(loc('local[0]'),l.local.flatMap(([w,s,c],i)=>[fx.zones[i]*.85,w*.48,s*.01,c*.006]))
   const spill=fx.Halation+(l.stock===2?l.amount*.28:0)

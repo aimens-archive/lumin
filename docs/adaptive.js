@@ -95,7 +95,7 @@ function createGrade(im,s){
  let vibrance=f.mono*clamp((76-s.chroma)/155,.04,.38)
  let tone=buildTone(f,exposure,contrast)
  let tint=(4+6*f.flat+4*f.night)*f.mono*(1-.38*f.face)
- let p={...f,tone,vibrance,tint,keyLight:f.key,adaptive:true,name:'Custom grade',strength:100,description:'Built from this photo’s light and color.'}
+ let p={...f,tone,vibrance,tint,keyFill:vision?.portrait?.1+.23*vision.dim:vision?.focus?.16:0,keyLight:f.key,adaptive:true,name:'Custom grade',strength:100,description:'Built from this photo’s light and color.'}
  let output=adaptivePixels(im,p,{...defaults,Intensity:100})
  let target=analyze(output)
  // Measure the result, then refine the curve if the first pass still misses its tonal target.
@@ -201,10 +201,10 @@ function describeGrade(p){
  let light=change>4?'Lifted midtones':change< -4?'Softened bright midtones':'Kept the original brightness'
  let color=p.mono<.1?'kept neutral tones':p.face>.25?(vision?.faces?'protected skin tones':'protected warm tones'):p.result.chroma>stats.chroma+3?'boosted muted colors':'balanced individual hues'
  $('desc').textContent=light+', '+(spread>9?'deepened contrast':spread< -9?'softened contrast':'preserved contrast')+' and '+color+'.'
- $('profile').textContent=(p.start.total>.06?'Your edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
+ $('profile').textContent=(p.start.total>.06||p.preferences>.1?'Your edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
  if($('decision'))$('decision').textContent=p.tried+' trials · '+(p.base.Intensity<=25?'Light touch':'Fitted to this photo')
- $('memory').textContent=lessons.length+' saved '+(lessons.length===1?'example':'examples')
- $('forget').hidden=!lessons.length
+ $('memory').textContent=lessons.length+' saved '+(lessons.length===1?'example':'examples')+(taste.pairs?.length?' · '+taste.pairs.length+' A/B votes':'')
+ $('forget').hidden=!lessons.length&&!taste.pairs?.length
  $('teach').textContent=lessons.some(x=>x.key===p.key)?'Update my example':'Learn my edits'
  let c=$('curve'),ctx=c.getContext('2d'),peak=Math.max(...p.hist)
  ctx.clearRect(0,0,c.width,c.height)
@@ -219,10 +219,12 @@ function wireTeaching(){
   let e=lessonFromEdit()
   let updated=[e,...lessons.filter(x=>x.key!==e.key)].slice(0,200)
   try{localStorage.luminEdits=JSON.stringify(updated)}catch{return notify('Allow browser storage to save edits.')}
-  lessons=updated;recentAnalysis.clear();current.start={values:{...adj},total:1};current.blendBase={...adj};oldLook=null;describeGrade(current);render()
+  lessons=updated;recentAnalysis.clear();// Learning is a write to preferences only. Keep the current render and undo stack intact.
+  describeGrade(current)
   notify('Saved. Similar photos will use your adjustments.')
  }
- $('forget').onclick=()=>dialog('Clear edit history?','Remove all learned slider settings from this browser? Your reference looks and favorite films will stay.','','Clear history',async()=>{
+ $('forget').onclick=()=>dialog('Clear edit history?','Remove all learned slider settings and A/B votes from this browser? Your reference looks and favorite films will stay.','','Clear history',async()=>{
+  delete taste.pairs;localStorage.luminTaste=JSON.stringify(taste)
   localStorage.removeItem('luminEdits');lessons=[];recentAnalysis.clear();recommend()
  })
 }

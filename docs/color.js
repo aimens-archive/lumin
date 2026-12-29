@@ -27,12 +27,35 @@ function exposureRoll(v,gain){
 }
 // Compare candidates against this image's tonal distribution. Preserve
 // intentional night shots and bright scenes instead of normalizing every mean.
+function preferenceModel(p){
+ const model={},context=p.context||[]
+ let total=0
+ for(const row of Array.isArray(taste?.pairs)?taste.pairs:[]){
+  if(row?.features?.length!==p.features.length||context.length!==row.context?.length||!row.delta)continue
+  const dist=p.features.reduce((a,x,i)=>a+(x-row.features[i])**2,0)+
+    .45*context.reduce((a,x,i)=>a+(x-row.context[i])**2,0)
+  const weight=Math.exp(-3*dist)
+  if(!(weight>.035))continue
+  total+=weight
+  for(const k of Object.keys(defaults))if(Number.isFinite(row.delta[k]))
+   model[k]=(model[k]||0)+weight*clamp(row.delta[k],-1,1)
+ }
+ const coeff=Object.entries(model).map(([k,v])=>[k,v/(1.25+total)])
+ return {total,score:a=>coeff.reduce((s,[k,v])=>s+v*Math.tanh((a[k]-defaults[k])/13),0)}
+}
 function optimize(p,im){
+ const pref=preferenceModel(p)
+ p.preferences=pref.total
  const original=quality(im,im),[gamma,contrast,sat,temp]=vision.net
  const mono=p.mono,room=1-p.night*.83, [black,low,,mid,,high,white]=p.qs
  const dark=unit((67-low)/67)*room, hot=unit((high-176)/70)
  const portrait=vision.portrait||(!vision.neural&&!vision.faces&&p.face>.45&&!p.night)
  const bright=1-p.keyLight*.8
+ const sound=unit((original.merit-.27)*2)*(1-p.flat*.65)
+ // Let Auto do more when there is clear evidence of underexposure,
+ // backlighting, washed-out contrast or a learned preference.
+ const need=Math.max(smooth((150-p.span)/85),smooth((91-mid)/45)*room,vision.dim||0,
+   unit(Math.abs(gamma)*3+Math.abs(contrast)),unit(pref.total*.4))
  const target={
   mean:mix2(original.mean,124,.45*room*bright*p.signal),
   sd:mix2(original.sd,clamp(original.sd+7,43,71),p.signal*.82),
@@ -62,8 +85,15 @@ function optimize(p,im){
      -Math.max(0,q.clip-original.clip)*32-Math.max(0,q.crush-original.crush)*45
      -q.shift*(portrait?.092:.045)-Math.abs(q.color-target.color)*.039
      -.009*(Math.abs(a.Exposure)+Math.abs(a.Saturation)+Math.abs(a.Warmth))
-  v-=vision.preserve*(a.Intensity*.009+Math.abs(q.mean-original.mean)*.15+Math.abs(q.color-original.color)*.07)
-  if(v>score){score=v;best=a}
+  v+=4.6*(q.merit-original.merit)+.82*pref.score(a)
+  v-=sound*(Math.abs(q.mean-original.mean)*.056+Math.abs(q.sd-original.sd)*.043+Math.abs(q.color-original.color)*.038)
+  const margin=2+6*need+3*(1-sound)
+  v-=(1-need)*(.028*q.change+.18*Math.max(0,q.change-margin)+.11*Math.max(0,Math.abs(q.mean-original.mean)-6))
+  // A restrained edit can improve local light without materially shifting
+  // global values. Reserve an untouched frame for low-signal or risky edits.
+  v+=.46*p.signal*(1-vision.preserve*.8)*Math.min(1,q.change/2.4)
+  v-=vision.preserve*(a.Intensity*.004+Math.abs(q.mean-original.mean)*.08+Math.abs(q.color-original.color)*.044)
+  if(v>score){score=v;best=a;p.fitGain=q.merit-original.merit}
  }
  test({...defaults,Intensity:100})
  test(seed)
@@ -92,11 +122,15 @@ function optimize(p,im){
   candidate.Intensity=[100,88,72,56][n%4]
   test(candidate)
  }
- if(vision.preserve>.36||p.signal<.05)for(const amount of [0,25,50,75])test({...defaults,Intensity:amount})
+ for(const amount of [0,9,18,36,60,80]){
+  test({...defaults,Intensity:amount})
+  if(amount)test({...center,Intensity:amount})
+ }
  p.tried=tried
  p.base=best
  for(let key in best)p.start.values[key]=limitSetting(key,p.start.values[key]+best[key]-(key==='Intensity'?100:0))
- p.blendBase={...p.start.values}
+ // Only scale Auto's contribution. Keep learned offsets at their chosen strength.
+ p.blendBase={...p.base}
  p.result=analyze(finish(im,p,p.start.values))
  p.pal=p.result.pal;p.name='Auto grade'
  return p

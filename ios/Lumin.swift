@@ -182,9 +182,10 @@ private actor Developer {
     }
     func reference(_ data: Data, raw: Bool) throws {
         guard let image = fixed else { throw PhotoError.unreadable }
-        let target = average(try decode(data, raw: raw))
+        let reference = try decode(data, raw: raw)
+        let target = average(reference)
         let current = average(image)
-        let stats = average(try decode(data, raw: raw), centered: false)
+        let stats = average(reference, centered: false)
         let base = average(image, centered: false)
         referenceEV = max(-0.65, min(0.65, log2((stats[1]+12)/(base[1]+12))))
         tint = (0..<3).map { min(0.085, max(-0.085, (target[$0] - current[$0]) / 360)) }

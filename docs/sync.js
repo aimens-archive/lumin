@@ -103,6 +103,7 @@ function mergeStyles(data){
  const combined=merge(data.lessons,lessons,'key')
  if(combined.length>200)throw Error('Merging would exceed 200 examples. Your local examples are unchanged.')
  const looks=merge(data.custom,custom,'name'),votes={...data.taste,...taste}
+ if(Array.isArray(data.taste.pairs))votes.pairs=merge(data.taste.pairs,taste.pairs||[],'id').slice(-200)
  const save={luminEdits:combined,luminLooks:looks,luminTaste:votes}
  const before=Object.fromEntries(Object.keys(save).map(k=>[k,localStorage.getItem(k)]))
  try{for(const k in save)localStorage.setItem(k,JSON.stringify(save[k]))}

@@ -152,26 +152,32 @@ function persist(arr){
  try{localStorage.luminLooks=JSON.stringify(arr);custom=arr}catch{throw Error('Allow browser storage to save your looks.')}
 }
 function learn(old){
- dialog(old?'Refine '+old.name:'Match a reference','Choose stills with a similar mood. Lumin can match skin, sky, foliage, water, background and shadows separately. Missing regions use the overall look. Only the color profile is saved in this browser.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><fieldset class=parts><legend>Match</legend>'+['color','tone','grain','areas'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+(k==='areas'?'Match regions':k)+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
+ dialog(old?'Refine '+old.name:'Match a reference','Lighting matches the color of shadows, midtones and highlights. Regions compare similar subjects such as people and sky. Only the profile is saved.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><label>First image weight<select id=refWeight><option value=1>Equal blend</option><option value=2>2× influence</option><option value=4>4× influence</option></select></label><fieldset class=parts><legend>Match</legend>'+['color','tone','lighting','grain','areas'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+(k==='areas'?'Match regions':k)+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
  let name=old?old.name:$('nickname').value.trim()
  if(!name)throw Error('Give this look a name.')
  if(!old&&custom.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Name already used. Choose another or add references to that look.')
  let profile=old?JSON.parse(JSON.stringify(old)):{name,count:0,chroma:0,pal:Array.from({length:6},()=>[0,0,0])}
- profile.parts=Object.fromEntries(['tone','color','grain','areas'].map(k=>[k,$('ref'+k).checked]))
- if(!['tone','color','grain'].some(k=>profile.parts[k]))throw Error('Select at least one property to match.')
+ profile.parts=Object.fromEntries(['tone','color','lighting','grain','areas'].map(k=>[k,$('ref'+k).checked]))
+ if(!['tone','color','lighting','grain'].some(k=>profile.parts[k]))throw Error('Select at least one property to match.')
+ let first=true
  for(let f of Array.from($('refs').files)){
+ const weight=first?Number($('refWeight').value):1
+ first=false
  let s,match
  try{
   const image=pixels(await readFile(f),300)
   if(!image.data.some((v,i)=>i%4===3&&v>=100))throw Error('Transparent image')
   s=analyze(image);s.scene=scene(image,s);match=matchData(image)
+  profile.lighting=blendAreaProfiles(profile.lighting,lightProfile(image),weight)
   if(profile.parts.areas){
    $('submit').textContent='Matching regions…'
    const [person,faces]=await Promise.all([personMap(image),detectFaces(image,-12).catch(()=>[])])
-   profile.areas=blendAreaProfiles(profile.areas,inspectPhoto(image,s,person,faces).areas)
+   profile.areas=blendAreaProfiles(profile.areas,inspectPhoto(image,s,person,faces).areas,weight)
   }
  }catch{throw Error('Unable to read '+f.name+'. Try a JPEG or PNG.')}
- let n=++profile.count
+ profile.weight=(profile.weight??profile.count)+weight
+ profile.count++
+ const n=profile.weight/weight
  profile.match=profile.match?profile.match.map((v,i)=>v+(match[i]-v)/n):match
  profile.chroma+=(s.chroma-profile.chroma)/n
  profile.pal=profile.pal.map((rgb,i)=>rgb.map((v,j)=>v+(s.pal[i][j]-v)/n))

@@ -1,4 +1,4 @@
-importScripts('network.js?v=11','vision.js?v=11','pro.js?v=11','studio.js?v=11','smart.js?v=11','adaptive.js?v=11','engine.js?v=11','color.js?v=11')
+importScripts('network.js?v=12','vision.js?v=12','pro.js?v=12','studio.js?v=12','smart.js?v=12','adaptive.js?v=12','engine.js?v=12','color.js?v=12')
 let proxy,job=0,batchValues,scopeThumb
 const channel=new MessageChannel()
 channel.port1.onmessage=e=>{if(e.data===job&&step)step()}
@@ -58,13 +58,14 @@ self.onmessage=async({data:m})=>{
   if(m.type==='faces'){
    if(!self.tf)importScripts('vendor/tf.min.js')
    const faces=await faceBoxes(m.im)
+   try{faces.segments=await classifyRegions(m.im)}catch(error){console.warn('Scene model unavailable',error)}
    postMessage({type:m.type,token:m.token,faces});return
   }
   if(m.type==='regions'){
    const detected=inspectPhoto(m.thumb,m.stats,m.person,m.faces)
    let grade=null
    if(m.auto){
-    vision=detected;stats=m.stats;lessons=m.lessons;mini=m.thumb;tiny=m.tiny
+    vision=detected;stats=m.stats;lessons=m.lessons;taste=m.taste||{};mini=m.thumb;tiny=m.tiny
     automatic=true;fx=initial();activeLut=null
     grade=optimize(createGrade(m.thumb,m.stats),tiny)
    }
@@ -85,7 +86,11 @@ self.onmessage=async({data:m})=>{
    postMessage({type:'rank',token:m.token,looks:rank(tiny).slice(0,6)});return
   }
   if(m.type==='fitPair'){
-   postMessage({type:m.type,token:m.token,lesson:fitPair(m.input,m.test,m.goal,m.person,m.faces)});return
+   const saved=taste
+   taste={}
+   try{postMessage({type:m.type,token:m.token,lesson:fitPair(m.input,m.test,m.goal,m.person,m.faces)})}
+   finally{taste=saved}
+   return
   }
   if(m.type==='analysis'||m.type==='blind'){
    fx=initial();automatic=true;activeLut=null

@@ -153,8 +153,36 @@ function inspectPhoto(im,s,person,faces=[]){
  let glow=box(box(hot,w,h,radius),w,h,radius*2)
  const objects=summarizeObjects(detected,n)
  const V=computeScene({portrait,objects,semantic:!!labels,depth:box(depth,w,h,radius),maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person||!!labels,net:inferPhoto(im)},s)
+ V.lighting=lightProfile(im)
  V.areas=regionalProfile(im,V)
  return V
+}
+// Compare light colors by tonal range. Prefer lower-chroma surfaces when
+// estimating the illuminant so a red wall cannot dominate a whole scene.
+function lightProfile(im){
+ const sums=[[0,0,0],[0,0,0],[0,0,0]],d=im.data
+ let count=0
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]<100)continue
+  count++
+  const r=d[i],g=d[i+1],b=d[i+2],y=lum(r,g,b)
+  const w=smooth(y/32)*smooth((255-y)/36)/(1+((Math.max(r,g,b)-Math.min(r,g,b))/57)**2)
+  const low=smooth((139-y)/98),high=smooth((y-113)/99)
+  for(let j=0;j<3;j++){
+   const a=w*(j===0?low:j===2?high:1-low-high),s=sums[j]
+   s[0]+=a;s[1]+=a*(r-y);s[2]+=a*(b-y)
+  }
+ }
+ return sums.map(([n,r,b])=>n?[n/count,r/n,b/n]:[0,0,0])
+}
+function lightCorrections(p,V){
+ if(!p.lighting||!V?.lighting||p.parts?.lighting===false)return null
+ return p.lighting.map(([n,r,b],i)=>{
+  const [m,R,B]=V.lighting[i]
+  const trust=smooth(Math.min(m,n)/.036)*.42
+  const red=clamp(r-R,-34,34)*trust,blue=clamp(b-B,-34,34)*trust
+  return [red,-(.299*red+.114*blue)/.587,blue]
+ })
 }
 function matchData(im){
  let d=im.data,ys=[],bins=Array.from({length:12},()=>[0,0,0,0]),texture=0,count=0
@@ -281,7 +309,8 @@ function regionCorrections(p,V){
   return [red+t,t-(.299*red+.114*blue)/.587,blue+t]
  })
 }
-function blendAreaProfiles(a,b){
+function blendAreaProfiles(a,b,weight=1){
+ if(weight!==1)b=b.map(([n,...rest])=>[n*weight,...rest])
  if(!a)return b
  return a.map((row,i)=>{
   const add=b[i],w=row[0]+add[0]
