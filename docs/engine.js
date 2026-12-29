@@ -47,6 +47,18 @@ function lookTable(p,a){
  const mix=a.Intensity/100,exp=2**(a.Exposure/50)
  const bands=toneOffsets(a)
  const S=stats.scene,gain=automatic?S.gain:1,bias=automatic?S.bias:0
+ // A reference already supplies tone, regional hue, grain and illuminant.
+ // Start from the source, otherwise it receives a second unrelated look.
+ if(p.match){
+  const ratio=p.parts?.color===false?1:clamp((p.chroma+4)/(stats.chroma+4),.05,2)
+  const sat=(1+a.Saturation/100)*(1+mix*.26*(ratio-1))
+  const table=Array.from({length:256},(_,i)=>{
+   const value=(exposureRoll(i+(bands?bands[i]:0),exp)-128)*(1+a.Contrast/100)+128
+   const v=value*(1-a.Fade*.004)+a.Fade*.57
+   return [v,0,0,0]
+  })
+  return {table,sat}
+ }
  const sat=(1+a.Saturation/100)*(1+mix*((p.count?p.parts?.color===false?1:clamp((p.chroma+4)/(stats.chroma+4),.05,2):p.sat)-1))
  let table=[]
  for(let i=0;i<256;i++){
@@ -54,7 +66,7 @@ function lookTable(p,a){
  let rgb=p.pal[k].map((v,j)=>v*(1-f)+p.pal[k+1][j]*f),l=lum(...rgb)
  let target=p.count?p.parts?.tone===false?y:y*.32+l*.68:(y-128)*p.contrast+128+p.lift*(1-y/255)
  let v=((y+(target-y)*mix)-128)*(1+a.Contrast/100)+128
- if(automatic){
+ if(automatic&&!p.match){
  let lift=unit((64-stats.lo)/64)*unit((110-stats.mid)/110)
  v+=lift*12*Math.sin(Math.PI*Math.sqrt(u)) + (S.flat*8+3)*Math.sin((u-.5)*Math.PI*2)
  if(v>226)v=226+29*(1-Math.exp((226-v)/29))
@@ -75,7 +87,7 @@ function grade(img,p,a=adj,offset=0,total=img.height){
  let vig=1-a.Vignette*.03*(x*x+h*h)**2,noise=a.Grain?grainAt((i>>2)+offset*img.width,img.width,y)*a.Grain*.74:0
  let value=c[0],vibrance=sat,protect=1
  if(a.Vibrance)vibrance*=1+a.Vibrance*.009*smooth(1-(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]))/177)*(1-.75*complexion(d[i],d[i+1],d[i+2]))
- if(automatic){
+ if(automatic&&!p.match){
  let avg=S.local[Math.floor((h+.5)*S.h)*S.w+Math.floor((x+.5)*S.w)]
  let detail=clamp(y-avg,-36,36)
  let color=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])
@@ -86,7 +98,7 @@ function grade(img,p,a=adj,offset=0,total=img.height){
  }
  for(let j=0;j<3;j++){
  let z=value+(d[i+j]-y)*vibrance+c[j+1]*protect*Math.min(1,1+a.Saturation/100)+(1-j)*a.Warmth*.57+a.Tint*(j===1?-.27:.255)
- if(automatic){
+ if(automatic&&!p.match){
  z-=S.wb[j]*protect*Math.min(1,vibrance)
  if(z>238)z=238+17*(1-Math.exp((238-z)/17))
  if(z<12)z=12*Math.exp((z-12)/12)

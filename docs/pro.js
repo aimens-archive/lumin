@@ -45,15 +45,16 @@ function computeScene(V,s){
   objectMass+=V.depth?.[i]||0
  }
  const focus=objectMass>V.Y.length*.026,key=clamp((right-left)/V.Y.length/24,-1,1)
+ const near=nearField(V,subject,focus)
  const field=V.Y.map((y,i)=>{
   const x=(i%V.w+.5)/V.w-.5,z=(Math.floor(i/V.w)+.5)/V.h-.5
   const radial=smooth(1-(x*x+z*z)*3.75)
-  const main=subject?unit(V.maps[0][i]*.76+V.maps[8][i]*.55):focus?Math.max(V.depth[i],V.maps[0][i]*.62):radial*.8
+  const main=subject?unit(V.maps[0][i]*.76+V.maps[8][i]*.55):focus?Math.max(V.depth[i],V.maps[0][i]*.62):unit(radial*.56+near[i]*.42)
   const roll=smooth(y/38)*smooth((255-y)/85)
   return roll*(main*(23-10*x*key)*(1-.38*V.maps[5][i])-(1-main)*(7+7*(1-radial)))
  })
  const relight=box(field,V.w,V.h,Math.max(1,Math.round(Math.min(V.w,V.h)/35)))
- return {...V,tag:sceneName,lift,warmth,guard,preserve,dim,means,relight,focus}
+ return {...V,near,tag:sceneName,lift,warmth,guard,preserve,dim,means,relight,focus}
 }
 function grainAt(n,w,y){
  const x=n%w,k=Math.floor(n/w)
@@ -175,4 +176,65 @@ function fitPair(input,test,goal,person=null,faces=[]){
  const settings={}
  for(let k in best)settings[k]=best[k]-p.base[k]+(k==='Intensity'?100:0)
  return {key:p.key,features:p.features,context:p.context,settings}
+}
+// A one-row halo on both sides makes the spatial filter independent of the
+// strip height, even when an export overwrites the original canvas in place.
+function sliceRows(im,row,rows){
+ const {data,width,height}=im,stride=width*4,a=row*stride,b=a+rows*stride
+ return {width,height:rows,data:data.subarray(a,b),
+  before:row?data.subarray(a-stride,a):null,after:row+rows<height?data.subarray(b,b+stride):null}
+}
+function* canvasStrips(ctx,w,h){
+ let before=null
+ for(let row=0;row<h;row+=192){
+  const rows=Math.min(192,h-row)
+  const part=ctx.getImageData(0,row,w,rows)
+  const previous=before
+  before=part.data.slice(-4*w)
+  yield {row,part:{width:w,height:rows,data:part.data,before:previous,
+    after:row+rows<h?ctx.getImageData(0,row+rows,w,1).data:null}}
+ }
+}
+// Bilateral residual in source pixels. Smooth chroma more than luminance.
+// Only sharpen coherent edges above the noise floor.
+function fineDetail(im,o,i,y,noise,sharp){
+ const {width:w,data:d}=im,stride=w*4,x=i%stride,r=d[i],g=d[i+1],b=d[i+2]
+ let total=1,red=0,green=0,blue=0
+ for(let row=-1;row<=1;row++){
+  let pos=i+row*stride,data=d
+  if(pos<0){data=im.before;pos=x}
+  else if(pos>=d.length){data=im.after;pos=x}
+  if(!data)continue
+  for(let col=-4;col<=4;col+=4){
+   if((!row&&!col)||x+col<0||x+col>=stride)continue
+   let j=pos+col
+   if(data[j+3]<100)continue
+   const a=data[j]-r,c=data[j+1]-g,e=data[j+2]-b
+   const distance=a*a+c*c+e*e
+   if(distance>9600)continue
+   const weight=(row&&col?.7:1)/(1+lum(a,c,e)**2/260+distance/3200)
+   total+=weight;red+=a*weight;green+=c*weight;blue+=e*weight
+  }
+ }
+ const value=lum(red,green,blue)/total
+ const edge=value*(noise*.72-sharp*1.7*smooth((Math.abs(value)-.7)/3.8))*(1-.48*complexion(r,g,b))
+ o[i]+=edge+noise*(red/total-value)
+ o[i+1]+=edge+noise*(green/total-value)
+ o[i+2]+=edge+noise*(blue/total-value)
+}
+// Relative separation from scene labels, perspective and local detail.
+// Values near one indicate a probable foreground, not distance in metres.
+function nearField(V,subject,focus){
+ const {maps:m,w,h,Y,soft}=V
+ const contrast=box(Y.map((y,i)=>Math.min(36,Math.abs(y-soft[i]))),w,h,Math.max(1,Math.round(Math.min(w,h)/38)))
+ const rough=Y.map((_,i)=>{
+  const ground=smooth(((Math.floor(i/w)+.5)/h-.26)/.77)
+  const person=subject?Math.max(m[0][i],m[8][i]):m[0][i]*.3
+  const object=focus?V.depth[i]:0
+  const space=.18+.38*ground+.24*smooth(contrast[i]/20)
+  return Math.max(person,object,(1-m[2][i]*.95)*space*(subject?.67:1))
+ })
+ const r=Math.max(1,Math.round(Math.min(w,h)/70))
+ const avg=box(rough,w,h,r)
+ return avg.map((v,i)=>mix2(v,rough[i],.58*smooth(Math.abs(Y[i]-soft[i])/26)))
 }

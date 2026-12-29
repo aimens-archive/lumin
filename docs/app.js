@@ -53,6 +53,7 @@ function choose(p){
  if($('feedback'))$('feedback').hidden=!!p.adaptive
  $('manage').hidden=!p.count
  if($('decision'))$('decision').hidden=!p.adaptive
+ $('pickStyle').hidden=!p.adaptive
  $('palette').innerHTML=p.pal.map(rgb=>'<i style="background:rgb('+rgb.map(Math.round).join(',')+')"></i>').join('')
  for(let b of $('strip').children)markActive(b,p)
  render()
@@ -76,7 +77,7 @@ async function nativeDecode(f){
  try{img.src=url;await img.decode();return img}finally{if(f)URL.revokeObjectURL(url)}
 }
 let sequence=0
-async function openPhoto(f){
+async function openPhoto(f,newQueue){
  let id=++sequence;saveSession();$('mapping').hidden=true;$('busyNote').textContent='Opening photo…'
  loading(true);readyRank=null;$('sceneName').textContent='Opening photo…'
  try{
@@ -89,9 +90,10 @@ async function openPhoto(f){
  paint($('photo'),view);compareView(false)
  fitView(img);updateHistogram(view);$('busyNote').textContent='Analyzing photo…'
  $('sceneName').textContent='Analyzing light and subjects…'
- const cached=automatic&&recentAnalysis.get(f)
+ const cached=!newQueue&&automatic&&recentAnalysis.get(f)
  let result=cached||await processPhoto(thumb,t,null,[],id)
  if(id!==sequence)return
+ if(newQueue){sessionEdits.clear();recentAnalysis.clear();queue=newQueue;fileIndex=0;updateQueue()}
  keepAnalysis(f,result)
  stats=result.stats;vision=result.vision;refBase=result.refBase;picks=[];fx=initial();if(automatic)fx.Angle=autoAngle(vision);activeLut=null;historyList=[];future=[];historyButtons();syncFx();setScene();$('interpreted').textContent=''
  source=img;preview=view;mini=thumb;tiny=t;startPainter(img)
@@ -105,11 +107,14 @@ async function openPhoto(f){
  // The editor can already render the fitted curve. Load subject models after
  // the first frame and merge only their maps, never overwrite manual settings.
  if(!result.complete)requestAnimationFrame(()=>requestAnimationFrame(()=>refineRegions(id,thumb,result.stats)))
- }catch(err){if(id!==sequence)return;console.error(err);if(source){fitView(source);startPainter(source);render()}$('sceneName').textContent=vision?.tag||'';notify('Unable to process this file. Try JPEG or PNG.')}finally{if(id===sequence)loading(false)}
+ }catch(err){if(id!==sequence)return;console.error(err);if(source){
+  if(queue.includes(editingFile)){fileIndex=queue.indexOf(editingFile);updateQueue()}
+  fitView(source);startPainter(source);render()
+ }$('sceneName').textContent=vision?.tag||'';notify('Unable to process this file. Try JPEG or PNG.')}finally{if(id===sequence)loading(false)}
 }
 $('upload').onclick=()=>$('file').click()
 const stage=$('stage')
-stage.ondragover=e=>{e.preventDefault();stage.classList.add('drop')};stage.ondragleave=()=>stage.classList.remove('drop');stage.ondrop=e=>{e.preventDefault();stage.ondragleave();if(e.dataTransfer.files[0])openPhoto(e.dataTransfer.files[0])}
+stage.ondragover=e=>{e.preventDefault();stage.classList.add('drop')};stage.ondragleave=()=>stage.classList.remove('drop');stage.ondrop=e=>{e.preventDefault();stage.ondragleave();if(e.dataTransfer.files[0])filesSelected(e.dataTransfer.files)}
 
 function compareView(v){split=v;$('compare').setAttribute('aria-pressed',v);$('compare').classList.toggle('on',v);stage.classList.toggle('split',v);$('divider').hidden=!v;position(v?50:0)}
 $('compare').onclick=()=>compareView(!split)
@@ -119,7 +124,8 @@ function enableAuto(v){
 }
 function recommend(){
  if(!tiny)return
- enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent='';const main=optimize(createGrade(mini,stats),tiny);picks=[main,...interpretations(main,tiny),...rank(tiny).slice(0,6)];list(2);choose(picks[0])
+ enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent='';const main=optimize(createGrade(mini,stats),tiny);picks=[main,...interpretations(main,tiny)];list(2);choose(picks[0])
+ readyRank=sequence;requestRanking(sequence,mini,tiny)
 }
 function returnToAuto(){
  if(!picks[0]?.adaptive)return recommend()

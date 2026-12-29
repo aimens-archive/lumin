@@ -1,4 +1,4 @@
-importScripts('network.js?v=12','vision.js?v=12','pro.js?v=12','studio.js?v=12','smart.js?v=12','adaptive.js?v=12','engine.js?v=12','color.js?v=12')
+importScripts('network.js?v=13','vision.js?v=13','pro.js?v=13','studio.js?v=13','smart.js?v=13','adaptive.js?v=13','engine.js?v=13','color.js?v=13')
 let proxy,job=0,batchValues,scopeThumb
 const channel=new MessageChannel()
 channel.port1.onmessage=e=>{if(e.data===job&&step)step()}
@@ -45,7 +45,7 @@ function refinePreview(m,id){
  step=()=>{
   if(job!==id)return
   const count=Math.min(h-row,Math.max(1,Math.floor(16000/w)))
-  const part={data:data.subarray(row*w*4,(row+count)*w*4),width:w,height:count}
+  const part=sliceRows(preview,row,count)
   result.data.set(finish(part,current,m.a,row,h).data,row*4*w)
   row+=count
   if(row<h)channel.port2.postMessage(id)
@@ -60,6 +60,15 @@ self.onmessage=async({data:m})=>{
    const faces=await faceBoxes(m.im)
    try{faces.segments=await classifyRegions(m.im)}catch(error){console.warn('Scene model unavailable',error)}
    postMessage({type:m.type,token:m.token,faces});return
+  }
+  if(m.type==='stylePreview'){
+   fx=initial();automatic=true;activeLut=null
+   ;({stats,vision,refBase,tiny,taste,lessons}=m)
+   mini=m.thumb
+   const grade=optimize(createGrade(mini,stats),tiny,m.style)
+   const img=finish(mini,grade,grade.start.values)
+   postMessage({type:m.type,token:m.token,grade,img},[img.data.buffer])
+   return
   }
   if(m.type==='regions'){
    const detected=inspectPhoto(m.thumb,m.stats,m.person,m.faces)

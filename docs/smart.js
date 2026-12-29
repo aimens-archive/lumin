@@ -72,8 +72,9 @@ function quality(im,original){
  n=Math.max(n,1)
  const sd=Math.sqrt(Math.max(0,sq/n-(sum/n)**2))
  const quantile=f=>{let count=0;return tones.findIndex(x=>(count+=x)>=f*n)/255}
- const merit=gradeLikelihood([...[.05,.25,.5,.75,.95].map(quantile),sd/255,...[sat,red,green,blue].map(x=>x/n/255),dark/n,bright/n])
- return {merit,change:difference/(3*n),mean:sum/n,sd,color:sat/n,clip:clip/n,crush:crush/n,shift:shift/(skin+n*.035),texture:texture/n,entropy,separation:Math.sqrt(Math.max(0,opp/n-(oa/n)**2-(ob/n)**2))}
+ const features=[...[.05,.25,.5,.75,.95].map(quantile),sd/255,...[sat,red,green,blue].map(x=>x/n/255),dark/n,bright/n]
+ const merit=gradeLikelihood(features)
+ return {merit,features,change:difference/(3*n),mean:sum/n,sd,color:sat/n,clip:clip/n,crush:crush/n,shift:shift/(skin+n*.035),texture:texture/n,entropy,separation:Math.sqrt(Math.max(0,opp/n-(oa/n)**2-(ob/n)**2))}
 }
 let taste={}
 try{taste=JSON.parse(localStorage.luminTaste||'{}')}catch{}

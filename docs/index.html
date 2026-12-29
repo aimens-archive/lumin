@@ -2,7 +2,7 @@
 <meta name="apple-mobile-web-app-title" content="Lumin"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#151618"><title>Lumin — Film Color Studio</title>
 <meta name="description" content="Color grade a photo in your browser. Get an automatic edit, match a reference photo or fine-tune the light and color yourself.">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="editor.css?v=12"><link rel="stylesheet" href="phone.css?v=12"><link rel="stylesheet" href="lab.css?v=12"><link rel="stylesheet" href="focus.css?v=12">
+<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="phone.css?v=13"><link rel="stylesheet" href="lab.css?v=13"><link rel="stylesheet" href="focus.css?v=13">
 <body>
 <header>
  <div class="brand flex"><div class=logo><i></i><i></i><i></i></div>Lumin</div>
@@ -52,7 +52,7 @@
  <div id=gradeInfo>
  <div class=row><div class="flex title" data-i=spark><span id=look>Auto grade</span></div><button id=autoGrade class="switch on" role=switch aria-checked=true aria-label="Auto grade" title="Automatic corrections"></button></div>
  <div id=sceneName>Analyzing…</div><p id=desc></p>
- <small id=decision hidden></small><div id=palette></div>
+ <div id=gradeChoice><small id=decision hidden></small><button class=plain id=pickStyle type=button hidden aria-label="Choose Auto style">Auto style</button></div><div id=palette></div>
  <div id=manage class=flex hidden><button id=more data-i=plus>Add references</button><button id=remove>Delete</button></div><div id=why hidden></div><button id=prefer class=plain hidden></button>
  <div id=strength></div>
  </div>
@@ -68,18 +68,18 @@
 <div id=lab hidden>
  <div class=labHead><nav id=labModes aria-label="Color lab"></nav><button class=plain data-i=reset id=labReset aria-label="Reset current tool" title="Reset current tool"></button></div>
  <div id=labBody></div><small id=renderMethod>Precision export</small></div>
- <div id=maskTools hidden><div id=masks><h2>Selective light</h2><p id=detect></p><select id=mapPreview aria-label="Preview mask"><option value="">Preview a mask</option><option value="0">Person</option><option value="1">Skin</option><option value="2">Sky</option><option value="3">Foliage</option><option value="4">Water</option><option value="5">Lights</option><option value="6">Clothing</option><option value="7">Background</option><option value="8">Face</option></select><canvas id=maskImage hidden style="width:100%;max-height:230px;object-fit:contain;margin-top:10px"></canvas></div>
+ <div id=maskTools hidden><div id=masks><h2>Selective light</h2><p id=detect></p><select id=mapPreview aria-label="Preview mask"><option value="">Preview a mask</option><option value="0">Person</option><option value="1">Skin</option><option value="2">Sky</option><option value="3">Foliage</option><option value="4">Water</option><option value="5">Lights</option><option value="6">Clothing</option><option value="7">Background</option><option value="8">Face</option><option value="near">Estimated foreground</option></select><canvas id=maskImage hidden style="width:100%;max-height:230px;object-fit:contain;margin-top:10px"></canvas></div>
 </div>
 <div id=extras hidden>
  <h2>Creative direction</h2>
- <form id=direction><input id=prompt type=text aria-label="Describe a look" placeholder="Warm, nostalgic summer" required><button data-i=spark>Apply</button></form><small id=interpreted></small>
+ <form id=direction><input id=prompt type=text aria-label="Describe a look" placeholder="Cool sky, warmer lights" required><button data-i=spark>Apply</button></form><small id=interpreted></small>
  <div id=toolbox><details id=compose><summary>Composition</summary><p id=suggestion></p><p>Clear landscape tilts up to 4° are corrected automatically. Rotation crops the edges.</p><div class=flex><button id=compositionGrid>Grid</button><button id=level>Auto level</button></div></details>
 <details id=lutPanel><summary>Color LUTs</summary><p id=lutName></p><div class=flex><button id=readLut>Import</button><button id=writeLut>Export LUT</button><button id=clearLut>Clear</button></div><input type=file id=lutFile hidden accept=".cube"><p>3D .cube files up to 65³. Export approximates global color only. Local effects, texture and framing stay in the photo.</p></details>
-<details><summary>Creative directions</summary><p>Combine keywords such as warm, cool, airy, muted, vintage, neon, moody, grain, monochrome or soft glow. Try “darken the sky” or “brighten the subject”. Unrecognized words are ignored.</p></details></div>
+<details><summary>Creative directions</summary><p>Try “slightly lift shadows, cooler sky, keep skin natural, no grain”. Separate requests with commas. Use “Auto” to start over. You can undo each request.</p></details></div>
  <h2>Your style</h2>
  <div class=learnStack>
  <button id=syncDevices data-i=move>Sync devices</button><button id=pairs data-i=stack>Learn from photo pairs</button>
- <button id=compareApps data-i=split>Blind comparison</button>
+ <button id=compareApps data-i=split>Review Auto</button>
  <button id=reportCard data-i=stack>My Auto results</button>
  <button id=feedback data-i=tune>Rate this look</button></div>
  <label class=checkline><input type=checkbox id=learnOnSave> Learn from my exports</label>
@@ -89,4 +89,4 @@
 </aside></main>
 <input hidden type=file id=file multiple accept="image/*,.dng,.cr2,.cr3,.arw,.nef,.raf,.orf,.rw2,.pef,.srw,.nrw,.raw,.heic,.heif">
 <dialog id=modal><div class=row><h2 id=heading></h2><button class=plain onclick="modal.close()" aria-label=Close data-i=close></button></div><p id=info></p><form id=form><div id=fields></div><button class=primary id=submit></button></form></dialog><div hidden id=toast></div>
-<script src="network.js?v=12"></script><script src="vision.js?v=12"></script><script src="pro.js?v=12"></script><script src="studio.js?v=12"></script><script src="smart.js?v=12"></script><script src="adaptive.js?v=12"></script><script src="engine.js?v=12"></script><script src="color.js?v=12"></script><script src="gpu.js?v=12"></script><script src="speed.js?v=12"></script><script src="app.js?v=12"></script><script src="lab.js?v=12"></script><script src="sync.js?v=12"></script><script src="archive.js?v=12"></script><script src="experience.js?v=12"></script><script src="print.js?v=12"></script><script src="workspace.js?v=12"></script><script src="phone.js?v=12"></script></body></html>
+<script src="network.js?v=13"></script><script src="vision.js?v=13"></script><script src="pro.js?v=13"></script><script src="studio.js?v=13"></script><script src="smart.js?v=13"></script><script src="adaptive.js?v=13"></script><script src="engine.js?v=13"></script><script src="color.js?v=13"></script><script src="gpu.js?v=13"></script><script src="speed.js?v=13"></script><script src="app.js?v=13"></script><script src="lab.js?v=13"></script><script src="sync.js?v=13"></script><script src="archive.js?v=13"></script><script src="experience.js?v=13"></script><script src="print.js?v=13"></script><script src="workspace.js?v=13"></script><script src="phone.js?v=13"></script></body></html>

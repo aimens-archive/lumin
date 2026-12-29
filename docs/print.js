@@ -119,6 +119,7 @@ async function print16(img,w,h,wide=false){
     end=Math.min(h,Math.ceil(Math.max(pointY(0,end),pointY(w,end)))+1)
    }
    let part
+   if(fx.Denoise||fx.Sharpen){start=Math.max(0,start-1);end=Math.min(h,end+1)}
    if(img.sensor)part=rawStrip(img,w,h,start,end-start)
    else{
     c.height=end-start;ctx.drawImage(img,0,-start,w,h)
@@ -145,6 +146,7 @@ async function print16(img,w,h,wide=false){
     }
     result=rotated
    }
+   if(!a&&(start!==y||end!==y+rows))result=result.subarray((y-start)*w*4,(y-start+rows)*w*4)
    await png.write(result,rows)
    if(typeof document!=='undefined'&&$('submit'))$('submit').textContent='Rendering '+Math.round((y+rows)/h*100)+'%'
   }
@@ -181,8 +183,7 @@ async function exportPhoto(){
     c.width=w;c.height=h
     const ctx=c.getContext('2d',{willReadFrequently:true})
     ctx.drawImage(source,0,0,w,h)
-    for(let i=0;i<h;i+=192){
-     let part=ctx.getImageData(0,i,w,Math.min(192,h-i))
+    for(const {row:i,part} of canvasStrips(ctx,w,h)){
      ctx.putImageData(await exportPart(part,i,h),0,i)
      $('submit').textContent='Rendering '+Math.round((i+part.height)*100/h)+'%'
      await new Promise(r=>setTimeout(r,0))

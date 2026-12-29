@@ -3,7 +3,7 @@ let exportTask=null,exportId=0,readyRank=null
 const pending=new Map()
 function getAnalyzer(){
  if(analyzer)return analyzer
- analyzer=new Worker('processor.js?v=12')
+ analyzer=new Worker('processor.js?v=13')
  analyzer.onmessage=({data:m})=>{
   if(m.type==='rank'){
    if(m.token===sequence&&readyRank===sequence&&picks[0]?.adaptive&&!batching){
@@ -38,7 +38,7 @@ function dropDetector(){
 async function detectFaces(im,id){
  if(typeof OffscreenCanvas!=='undefined')try{
   if(!detector){
-   detector=new Worker('processor.js?v=12')
+   detector=new Worker('processor.js?v=13')
    detector.onerror=dropDetector
    detector.onmessage=({data})=>detections.get(data.token)?.(data.faces)
   }
@@ -156,7 +156,7 @@ function startPainter(img){
  quickImage.cacheable=true
  initLiveGPU()
  try{
-  painter=new Worker('processor.js?v=12')
+  painter=new Worker('processor.js?v=13')
   painter.onerror=()=>{stopPainter();render()}
   painter.onmessage=({data:m})=>{
    if(m.type==='error'){stopPainter();render();return}
@@ -209,7 +209,7 @@ function refine(){
  function strip(){
   if(token!==frameSerial||batching||exportTask){refining=false;return}
   const rows=Math.min(height-row,Math.max(1,Math.floor(10000/width)))
-  const part={width,height:rows,data:data.subarray(4*row*width,4*(row+rows)*width)}
+  const part=sliceRows(preview,row,rows)
   result.data.set(finish(part,current,adj,row,height).data,row*width*4)
   row+=rows
   if(row<height)slowTimer=setTimeout(strip,0)

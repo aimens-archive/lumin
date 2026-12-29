@@ -11,7 +11,8 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler3D;
-uniform sampler2D source, layers, scene, masks0, masks1, masks2, tables;
+uniform sampler2D source, layers, scene, masks0, masks1, masks2, tables, depthField;
+uniform vec3 detailControls;
 uniform sampler3D cube;
 uniform vec2 resolution, turn;
 uniform vec4 light, color, finishers, effects, grading, style, sceneGrade;
@@ -22,7 +23,7 @@ uniform vec2 matches[12];
 uniform bool regionMatch;
 uniform vec3 areaRGB[6], lightRGB[3];
 uniform bool lightMatch;
-uniform float relight, gains[12], saturation, mixLUT, lens, protection, textureAmount;
+uniform float localWeight, relight, gains[12], saturation, mixLUT, lens, protection, textureAmount;
 uniform bvec4 curveOn;
 uniform bool adaptive, autoLight, matchTone, matchColor, guardSkin, floatLab, useHsl, useCurves;
 out vec4 pixel;
@@ -127,7 +128,7 @@ void main(){
   int i=int(clamp(y,0.,255.));
   float tone=mix(texelFetch(tables,ivec2(i,0),0).x,
                  texelFetch(tables,ivec2(min(i+1,255),0),0).x,fract(y));
-  tone+=window*(detail*protect+skin*style.z*17.+(127.-broad)*.065*(1.-style.w));
+  tone+=window*(localWeight*(detail*protect+(127.-broad)*.065*(1.-style.w))+skin*style.z*17.);
   float v=(expose(mix(y,tone,intensity)+band.r)-128.)*light.y+128.;
   v=v*light.z+light.w;
   float shift=mix(gains[k],gains[(k+1)%12],fract(angle));
@@ -160,7 +161,7 @@ void main(){
  outColor=limited(outColor*(1.-finishers.x*radius*radius)+dust);
  float v=luma(outColor);
  if(matchTone||matchColor||textureAmount>0.){
-  float shade=matchTone?intensity*.77*(band.g-v):0.;
+  float shade=matchTone?intensity*.77*(band.g-float(index)):0.;
   shade+=textureAmount*noiseAt(uint(point.y)*uint(resolution.x)+uint(point.x));
   vec2 change=mix(matches[k],matches[(k+1)%12],fract(angle));
   float amount=matchColor?intensity*(1.-.65*skin):0.;
@@ -183,8 +184,9 @@ void main(){
  vec4 region=x.x*local[0]+x.y*local[1]+x.z*local[2]+x.w*local[3]
              +z.x*local[4]+z.y*local[5]+z.z*local[6]+z.w*local[7]+meta.x*local[8];
  float correction=region.x+region.w*(v-120.)+relight*meta.w;
+ if(detailControls.z!=0.)correction+=detailControls.z*(texture(depthField,uv).x-.46)*48.*ramp(y/36.)*ramp((255.-y)/54.);
  float warm=region.y;
- if(adaptive){correction+=intensity*data.x;warm+=intensity*data.y;}
+ if(adaptive){correction+=intensity*data.x*localWeight;warm+=intensity*data.y*localWeight;}
  outColor=limited(outColor+vec3(warm,0.,-warm)+(outColor-v)*region.z);
  if(guardSkin&&meta.y*protection>.01){
   float over=sat((max(abs(outColor.r-outColor.b-c.r+c.b),abs(2.*outColor.g-outColor.r-outColor.b-2.*c.g+c.r+c.b)*.7)-6.)/29.)*meta.y*protection*color.w;
@@ -193,6 +195,24 @@ void main(){
  float delta=data.w-y;
  float denoise=(effects.x+(adaptive?intensity*style.y*.48:0.))*ramp(1.-abs(delta)/30.);
  float diff=delta*(effects.y+denoise)-clamp(delta,-28.,28.)*color.z*(1.-.62*skin);
+ if(detailControls.x>0.||detailControls.y>0.){
+  vec3 sum=vec3(0.);
+  float total=1.;
+  for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+   ivec2 neighbor=point+ivec2(dx,dy);
+   if((dx==0&&dy==0)||any(lessThan(neighbor,ivec2(0)))||any(greaterThanEqual(neighbor,ivec2(resolution))))continue;
+   vec4 sampleColor=texelFetch(source,neighbor,0);
+   if(sampleColor.a<.392)continue;
+   vec3 deltaRGB=sampleColor.rgb*255.-c;
+   if(dot(deltaRGB,deltaRGB)>9600.)continue;
+   float lightDelta=luma(deltaRGB);
+   float weight=(dx!=0&&dy!=0?.7:1.)/(1.+lightDelta*lightDelta/260.+dot(deltaRGB,deltaRGB)/3200.);
+   total+=weight;sum+=weight*deltaRGB;
+  }
+  float value=luma(sum)/total;
+  float edge=value*(detailControls.x*.72-detailControls.y*1.7*ramp((abs(value)-.7)/3.8))*(1.-.48*skin);
+  outColor=limited(outColor+edge+detailControls.x*(sum/total-value));
+ }
  float halo=effects.z*max(0.,data.z-z.y);
  float base=correction*(.25+3.*(v/255.)*(1.-v/255.))+diff+data.z*effects.w-lens*radius*radius*1.45;
  outColor=limited(outColor+base+vec3(halo+lens*radius*.23,halo*.26,-lens*radius*.18));
@@ -243,7 +263,7 @@ function createLivePreview(canvas){
   gl.useProgram(program)
   for(const shader of shaders)gl.deleteShader(shader)
   gl.disable(gl.DITHER)
-  const names=['source','layers','scene','masks0','masks1','masks2','tables','cube']
+  const names=['source','layers','scene','masks0','masks1','masks2','tables','cube','depthField']
   names.forEach((name,i)=>{
    const target=name==='cube'?gl.TEXTURE_3D:shape
    bind(i)
@@ -290,6 +310,7 @@ function createLivePreview(canvas){
    planes(3,w,h,...maps.slice(0,4))
    planes(4,w,h,...maps.slice(4,8))
    planes(5,w,h,maps[8],v.guard,stats.scene.local,v.relight)
+   planes(8,w,h,v.near||maps[0],maps[0],maps[0])
    analysis=v;changed=true
   }
   if(p.adaptive&&p.layers!==recipeLayers){
@@ -357,7 +378,7 @@ function createLivePreview(canvas){
   vec('color',1+a.Saturation*.01,a.Vibrance*.009,a.Clarity*.0075,unit(1-Math.abs(a.Saturation)/80))
   vec('grading',a.Intensity*.01,p.mono??0,p.vibrance??0,p.qs?.[3]??0)
   flag('adaptive',p.adaptive)
-  flag('autoLight',automatic)
+  flag('autoLight',automatic&&!p.match)
   if(p.adaptive){
    const x=p.tint*p.tintX,y=p.tint*p.tintY
    const tint=[x,-x*.5+.866*y,-x*.5-.866*y],neutral=lum(...tint)
@@ -367,11 +388,13 @@ function createLivePreview(canvas){
   }else vec('sceneGrade',s.flat,s.pale,0,0)
   rgb('balance',p.adaptive?p.wb:s.wb)
   scalar('protection',l.protect*.01)
+  scalar('localWeight',p.localWeight??1)
   scalar('relight',(fx.Relight||0)*.01+(p.adaptive?(p.keyFill||0)*a.Intensity*.01:0))
   flag('guardSkin',a.Intensity&&(p.adaptive||p.match||p.sat!==0)&&!p.monochrome)
   gl.uniform4fv(loc('local[0]'),l.local.flatMap(([w,s,c],i)=>[fx.zones[i]*.85,w*.48,s*.01,c*.006]))
   const spill=fx.Halation+(l.stock===2?l.amount*.28:0)
-  vec('effects',fx.Denoise*.008,fx.Diffusion*.0026,spill*.68,fx.Bloom*.53)
+  rgb('detailControls',[(fx.Denoise||0)*.01,(fx.Sharpen||0)*.01,(fx.Separation||0)*.01+(p.adaptive?(p.separation||0)*a.Intensity*.01:0)])
+  vec('effects',fx.Denoise*.0014,fx.Diffusion*.0026,spill*.68,fx.Bloom*.53)
   scalar('lens',fx.Lens)
   scalar('mixLUT',activeLut?fx.Mix*.01:0)
   flag('floatLab',labEnabled(l))

@@ -72,3 +72,29 @@
 #fields .parts{display:flex;flex-wrap:wrap;gap:6px 14px}
 #fields .parts label{margin:0;min-height:36px}
 
+/* Keep review actions close to the photo on narrow screens. */
+#pair.blind.one{grid-template-columns:minmax(0,1fr)}
+#modal #pair.blind:not(.one)>button:nth-child(2){grid-column:auto}
+#modal #pair.blind.one>canvas{max-height:46dvh}
+#pair.blind.one select{width:100%}
+.reviewVotes{display:flex;gap:8px;flex-wrap:wrap}
+#pair .reviewVotes button{justify-content:center;align-items:center;min-height:44px;line-height:1.2}
+#pair .reviewVotes button:first-child{background:var(--a);color:#15200a}
+#testReady{width:100%}
+#reviewHelp:empty,#interpreted:empty{display:none}
+#interpreted{overflow-wrap:anywhere;line-height:1.5}
+#reviewMode,#otherEditor input{max-width:100%}
+#gradeChoice{display:flex;align-items:center;justify-content:space-between;column-gap:8px;flex-wrap:wrap}
+#gradeChoice #decision{margin:0}
+#pickStyle{min-height:32px;color:var(--a);font-size:12px;padding:0 3px}
+#pickStyle:after{content:'›';font-size:17px}
+#modal:has(#styleCards){width:min(920px,96vw)}
+#styleCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#styleCards button{display:flex;flex-direction:column;padding:5px 5px 9px;gap:8px}
+#styleCards canvas{width:100%;height:min(34dvh,260px);object-fit:contain;background:#090a0b;border-radius:4px}
+#styleCards [aria-pressed=true]{border-color:var(--a);color:var(--a);background:#283224}
+@media(max-width:580px){
+ #styleCards{grid-template-columns:1fr;gap:6px}
+ #styleCards button{flex-direction:row;justify-content:start;padding:4px;gap:14px}
+ #styleCards canvas{width:62%;height:clamp(80px,15dvh,160px)}
+}

@@ -86,6 +86,24 @@ async function run() {
     await page.tap('[data-key=Relight]')
     assert.ok(await page.locator('#phoneRange [data-fx=Relight]').isVisible())
     await page.tap('[data-key=Exposure]')
+    await page.tap('[data-key=Separation]')
+    assert.ok(await page.locator('#phoneRange [data-fx=Separation]').isVisible())
+    await page.tap('[data-section=More]')
+    await page.tap('#pickStyle')
+    await page.waitForSelector('#styleCards [data-key=bold]:enabled')
+    await page.tap('#styleCards [data-key=bold]')
+    await submit(page)
+    assert.equal(await page.evaluate(() => current.autoStyle), 'bold')
+    await page.tap('#undo')
+    assert.equal(await page.evaluate(() => current.autoStyle), 'balanced')
+    await page.fill('#prompt', 'slightly lift shadows, cooler sky, warmer lights, keep skin natural, no grain')
+    await page.tap('#direction button')
+    assert.deepEqual(await page.evaluate(() => [
+      adj.Shadows, fx.lab.local[2][0], fx.lab.local[5][0], fx.lab.protect, adj.Grain
+    ]), [10, -26, 26, 100, 0])
+    await page.tap('#undo')
+    assert.equal(await page.evaluate(() => fx.lab.local[2][0]), 0)
+    console.log('Auto style previews, selective directions and undo passed')
     // Saving a lesson must never overwrite the image at partial strength.
     await page.evaluate(() => {
       const old = { ...adj }

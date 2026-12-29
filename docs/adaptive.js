@@ -114,7 +114,7 @@ function createGrade(im,s){
   target=analyze(adaptivePixels(im,p,{...defaults,Intensity:100}))
  }
  p.pal=target.pal;p.result=target
- p.context=sceneVector(vision)
+ p.reading=recoveryFeatures(im);p.context=sceneVector(vision)
  p.start=personalize(f.features,p.context)
  p.key=JSON.stringify([...f.qs,...s.pal.flat().map(Math.round)])
  return p
@@ -144,7 +144,7 @@ function adaptivePixels(img,p,a,offset=0,total=img.height){
    let skin=complexion(r,g,b),u=y/255,window=4*u*(1-u),protect=1-.78*skin
    let texture=clamp(fine-broad,-24,24)*(.23+.29*p.flat)+clamp(y-fine,-12,12)*(.13-.32*p.grain)
    value=mix2(tone[y|0],tone[Math.min(255,(y|0)+1)],y-(y|0))
-   value+=window*(texture*protect+skin*p.faceLift*17+(127-broad)*.065*(1-p.night))
+   value+=window*((p.localWeight??1)*(texture*protect+(127-broad)*.065*(1-p.night))+skin*p.faceLift*17)
    let color=Math.max(r,g,b)-Math.min(r,g,b),ang=Math.atan2(.8660254*(g-b),r-(g+b)/2)*6/Math.PI+12,bin=Math.floor(ang)
    let hue=mix2(p.gains[bin%12],p.gains[(bin+1)%12],ang-bin)
    factor=(protect*(hue*p.mono+p.vibrance*smooth(1-color/147)-.13*smooth((color-152)/85)))
@@ -202,7 +202,7 @@ function describeGrade(p){
  let color=p.mono<.1?'kept neutral tones':p.face>.25?(vision?.faces?'protected skin tones':'protected warm tones'):p.result.chroma>stats.chroma+3?'boosted muted colors':'balanced individual hues'
  $('desc').textContent=light+', '+(spread>9?'deepened contrast':spread< -9?'softened contrast':'preserved contrast')+' and '+color+'.'
  $('profile').textContent=(p.start.total>.06||p.preferences>.1?'Your edits influenced this grade. ':'')+(p.tried||0)+' corrections compared.'
- if($('decision'))$('decision').textContent=p.tried+' trials · '+(p.base.Intensity<=25?'Light touch':'Fitted to this photo')
+ if($('decision'))$('decision').textContent=p.tried+' trials · '+(p.strategy||'Fitted to this photo')
  $('memory').textContent=lessons.length+' saved '+(lessons.length===1?'example':'examples')+(taste.pairs?.length?' · '+taste.pairs.length+' A/B votes':'')
  $('forget').hidden=!lessons.length&&!taste.pairs?.length
  $('teach').textContent=lessons.some(x=>x.key===p.key)?'Update my example':'Learn my edits'

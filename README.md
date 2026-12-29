@@ -7,8 +7,11 @@ On iPhone, open the link in Safari and use **Share → Add to Home Screen**. Und
 ## Editing a photo
 
 - **Auto** fits the first grade to the photo. Tap the scene name to see what changed and which subjects Lumin detected. The first pass is available while detailed masks are still being computed.
+- **Auto style** previews three new searches on your photo. Subtle favors small corrections. Balanced is the default. Bold tests stronger color separation and directional light. Check **Use this style for future photos** to change the default.
+- **Light → Depth separation** adjusts the foreground and background in opposite directions. The estimate combines subject masks, detail and position. **Effects → Sharpen** and **Denoise** work on source pixels and protect edges.
+- In **Studio** or **More**, try “slightly lift shadows, cooler sky, warmer lights, keep skin natural, no grain”. Requests are parsed on the device. Use commas between changes and **Undo** to revert all of them in one step.
 - **Light → Relight** adjusts the light around a detected subject while keeping the background separate. Where the subject is uncertain, Lumin uses a soft central adjustment. Review the result with Compare.
-- Open multiple photos and choose **Grade all**. Album consistency pulls similar scenes toward their group’s median brightness, contrast and color. Night shots and high-key scenes stay in separate groups. Choose Off for independent results or enable sharing the current look across the set. The ZIP contains JPEGs up to 3072 px on the long edge.
+- Open multiple photos and choose **Grade all**. Individual edits take priority unless you uncheck **Keep individual edits**. Album consistency pulls similar scenes toward their group’s median brightness, contrast and color. Night shots and high-key scenes stay in separate groups. Choose Off for independent results or enable sharing the current look across the set. The ZIP contains JPEGs up to 3072 px on the long edge.
 - **Export** offers 16-bit Display P3 PNG when the browser exposes a wide-color canvas. Lumin uses an sRGB preview and retains extra source colors at clipped channels when the decoder exposes them. Web exports are SDR. Exporting to a 16-bit file cannot restore detail lost in an 8-bit original.
 
 ## Personal edits
@@ -16,9 +19,9 @@ On iPhone, open the link in Safari and use **Share → Add to Home Screen**. Und
 - **Match style** takes one or more references. Choose color, tone, lighting and grain separately. Lighting measures color casts in shadows, midtones and highlights. Give the first reference extra weight for a blend that favors one photo. **Match regions** compares skin, sky, foliage, water, background and shadows when both photos contain them. Check mask edges before exporting.
 - **Learn my edits** remembers your adjustments for similar photos. A portrait and a night scene can have different preferences. Find more learning tools under **More** on a phone.
 - **Learn from photo pairs** accepts originals followed by your edited copies. Match filenames and crops. Lumin stores adjustment examples for up to 200 photos.
-- **Choose between two edits** shows two alternatives in random order. The selected edit and the direction of your vote inform the next Auto search for a similar scene. Clear edit history removes both kinds of example.
+- **Choose between two edits** shows two alternatives in random order. A vote steers the next search for a similar scene. It only saves a full edit when you separately choose to teach it. Clear edit history removes both kinds of example.
 - **My Auto results** optionally records whether you kept the automatic settings at first export, over the last 100 opened photos you exported. The 80% target is a personal goal. Counts stay local. Batch ZIPs and the demo are excluded.
-- **Blind comparison** shuffles Lumin and your other editor’s results. Select the originals and matching edits in filename order. Pick A, B or Tie and optionally select the reason. You can save the results as JSON. You supply the other editor’s exports.
+- **Review Auto** compares a shuffled pair against the original or a matching edit from another app. Choose **Would I export this?** to judge an entire set, including the photos you reject. You can save answers on this device or download a report without filenames.
 - **Projects** saves an editable copy in this browser. Clearing site data removes local projects and preferences. Keep your originals. Large RAW files may open at reduced dimensions on phones.
 
 ## Optional device transfer
@@ -36,11 +39,23 @@ A small neural network estimates changes in brightness, contrast, saturation and
 
 Two additional networks use 3,072 stock photos with ten simulated changes each. One estimates restoration settings, while the other ranks candidate edits by how closely their tonal and color statistics resemble intact photos. In 3,480 comparisons across 348 held-out photos, the ranking model scored the intact photo higher 2,561 times (73.6%). This measures sensitivity to simulated defects. Only your own comparisons can measure whether you like the results.
 
-The final render is a separate test. On the 14 real revision pairs, Lumin’s mean absolute RGB difference from the photographer’s later version was 7.35 levels out of 255, compared with 6.34 for the unedited input. Lumin got closer in two cases, tied in two and moved farther away in ten. These photos helped guide development. Pixel similarity cannot tell us which edit a viewer prefers. The editor includes blind comparison for that.
+A new correction network uses 24 examples per stock photograph, including untouched samples. It estimates gamma, contrast, saturation and color cast. A second model learns smaller tone and color shifts from 191 pairs of real photo revisions. Auto compares rendered candidates with each other and the source. It checks the two leading approaches on a denser sample when the input is large enough. Personal examples and A/B preferences influence the final choice.
+
+### Testing the final image
+
+These numbers compare the Balanced grade with a known target using mean absolute RGB error on a 0–255 scale. Smaller is closer. Each photograph has equal weight. The last column counts how often Auto got closer to the target than the untouched input.
+
+| Comparison | Unchanged | Previous | Current | Closer, previous → current |
+| --- | ---: | ---: | ---: | ---: |
+| 36 new photo revisions | 7.08 | 7.85 | 7.19 | 11 → 18 |
+| 14 earlier development pairs | 6.34 | 7.35 | 6.90 | 2 → 3 |
+| 98 simulated defects | 23.03 | 21.73 | 17.59 | 65 → 80 |
+
+The 36 new pairs come from 15 uploaders outside the training group. Their original edits are often subtle. On average, leaving them alone still came slightly closer to the later revision. The 14 earlier pairs helped guide design. Simulations test technical recovery. None of these tests measures whether a person would prefer the result. See [the evaluation method](training/EVALUATION.md) and [per-photo results](training/comparisons.csv).
 
 Detailed scene masks combine a quantized DeepLab model with face and person detection. Each detected face supplies a local color sample for skin protection. These models run in the browser. They can miss fine edges, infer the wrong subject or mistake colored lighting for an unwanted cast.
 
-[Photo credits and model license](training/CREDITS.md) · [Revision dates and splits](training/sources.csv) · [Third-party components](docs/vendor/licenses.txt)
+[Photo credits and model license](training/CREDITS.md) · [First revision set](training/sources.csv) · [Additional revision set](training/revisions.csv) · [Third-party components](docs/vendor/licenses.txt)
 
 ## Native project
 

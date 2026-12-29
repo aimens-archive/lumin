@@ -1,5 +1,5 @@
 let vision,refBase,historyList=[],future=[],queue=[],fileIndex=0,activeLut=null,chain=Promise.resolve(),batching=false
-const initial=()=>({Relight:0,Bloom:0,Halation:0,Diffusion:0,Denoise:0,Angle:0,Lens:0,Mix:100,lab:newLab(),zones:regions.map(()=>0)})
+const initial=()=>({Relight:0,Separation:0,Sharpen:0,Bloom:0,Halation:0,Diffusion:0,Denoise:0,Angle:0,Lens:0,Mix:100,lab:newLab(),zones:regions.map(()=>0)})
 let fx=initial()
 const snapshot=()=>({p:current,a:{...adj},fx:structuredClone(fx),lut:activeLut,auto:automatic,caption:$('interpreted').textContent})
 function remember(){
@@ -59,12 +59,13 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
  const maps=im.cacheable?(im.regionData??=new Float32Array(d.length)):null
  const areas=im.cacheable?(im.areas??=new Float32Array(d.length/2)):null
  const keyLight=(fx.Relight||0)*.01+(p.adaptive?(p.keyFill||0)*a.Intensity*.01:0)
+ const separation=(fx.Separation||0)*.01+(p.adaptive?(p.separation||0)*a.Intensity*.01:0)
  let amount=a.Intensity/100,reference=p.match?matchTable(p.match,refBase):null
  const illumination=!globalOnly&&reference&&amount?lightCorrections(p,V):null
  const areasRGB=!globalOnly&&reference&&amount?regionCorrections(p,V):null
  const selected=fx.lab.local.map((v,i)=>[i,...v]).filter(a=>a.slice(1).some(Boolean))
  let zones=fx.zones.map((v,i)=>[i,v]).filter(([,v])=>v)
- if(!keyLight&&!fx.lab.stock&&!selected.length&&!a.Clarity&&!reference&&!activeLut&&!zones.length&&!fx.Denoise&&!fx.Halation&&!fx.Diffusion&&!fx.Bloom&&!fx.Lens){
+ if(!keyLight&&!separation&&!fx.Sharpen&&!fx.lab.stock&&!selected.length&&!a.Clarity&&!reference&&!activeLut&&!zones.length&&!fx.Denoise&&!fx.Halation&&!fx.Diffusion&&!fx.Bloom&&!fx.Lens){
   if((!p.adaptive&&(!fx.lab.protect||p.sat===0))||!amount)return rendered
  }
  if(maps&&!globalOnly)im.regionsFor=V
@@ -72,7 +73,7 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
  for(let i=0;i<o.length;i+=4){
   let r=d[i],g=d[i+1],b=d[i+2],y=lum(r,g,b),v=lum(o[i],o[i+1],o[i+2])
   if(reference){
-   let shade=p.parts?.tone===false?0:amount*.77*(reference.table[Math.round(y)]-v)
+   let shade=p.parts?.tone===false?0:amount*.77*(reference.table[Math.round(y)]-Math.round(y))
    let idx=Math.atan2(.866*(g-b),r-(g+b)/2)*6/Math.PI+12,k=idx|0,t=idx-k
    let m=reference.colors[k%12],n=reference.colors[(k+1)%12],protect=p.parts?.color===false?0:1-.65*complexion(r,g,b)
    let sat=amount*protect*(mix2(m[0],n[0],t)-1),turn=amount*protect*mix2(m[1],n[1],t)*.577
@@ -82,7 +83,7 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
   if(!globalOnly){
    let n=i/4,xx=(n%im.width+.5)/im.width,yy=((n/im.width|0)+offset+.5)/total
    let sample
-   if(!cached||zones.length||selected.length||areasRGB||keyLight){
+   if(!cached||zones.length||selected.length||areasRGB||keyLight||separation){
     let x=clamp(xx*V.w-.5,0,V.w-1),z=clamp(yy*V.h-.5,0,V.h-1),l=x|0,u=z|0,j=u*V.w+l,k=j+(l<V.w-1),h=j+(u<V.h-1)*V.w,m=h+k-j
     sample=map=>interpolate(map,j,k,h,m,x-l,z-u)
    }
@@ -108,9 +109,10 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
     for(let c=0;c<3;c++)o[i+c]+=weight*(lo*illumination[0][c]+(1-lo-hi)*illumination[1][c]+hi*illumination[2][c])
    }
    if(reference)v=lum(o[i],o[i+1],o[i+2])
-   let correction=p.adaptive?amount*lift:0
+   let correction=p.adaptive?amount*lift*(p.localWeight??1):0
    if(keyLight&&V.relight)correction+=keyLight*sample(V.relight)
-   let heat=p.adaptive?amount*warm:0
+   if(separation&&V.near)correction+=separation*(sample(V.near)-.46)*48*smooth(y/36)*smooth((255-y)/54)
+   let heat=p.adaptive?amount*warm*(p.localWeight??1):0
    let localS=0
    for(let a=0;a<selected.length;a++){
     let [channel,w,s,c]=selected[a],weight=sample(V.maps[channel])
@@ -130,8 +132,9 @@ function renderBase(im,p,a=adj,offset=0,total=im.height,globalOnly=false){
    }
    for(let a=0;a<zones.length;a++)correction+=sample(V.maps[zones[a][0]])*zones[a][1]*.85
    let autoNoise=p.adaptive?amount*p.grain*.48:0
-   let denoise=(fx.Denoise*.008+autoNoise)*smooth(1-Math.abs(delta)/30)
+   let denoise=(fx.Denoise*.0014+autoNoise)*smooth(1-Math.abs(delta)/30)
    let diff=delta*fx.Diffusion*.0026+delta*denoise-clamp(delta,-28,28)*a.Clarity*.0075*(1-.62*complexion(r,g,b))
+   if(fx.Denoise||fx.Sharpen)fineDetail(im,o,i,y,fx.Denoise*.01,(fx.Sharpen||0)*.01)
    let halo=(fx.Halation+(fx.lab.stock===2?fx.lab.amount*.28:0))*.68*Math.max(0,glow-light),edge=((xx-.5)**2+(yy-.5)**2)
    let base=correction*(.25+.75*4*(v/255)*(1-v/255))+diff+glow*fx.Bloom*.53-fx.Lens*edge*edge*1.45
    o[i]+=base+halo+fx.Lens*edge*.23;o[i+1]+=base+halo*.26;o[i+2]+=base-fx.Lens*edge*.18
@@ -182,47 +185,111 @@ function setScene(){
  $('sceneName').textContent=vision.tag
  if($('sceneChip'))$('sceneChip').textContent=vision.tag
  $('detect').textContent=(vision.faces?vision.faces+' face regions protected. ':'')+(vision.objects?.length?'Detected '+vision.objects.join(', ')+'. ':'')+(vision.semantic?'Masks combine scene labels with color and position.':'Region masks use available face, color and position estimates.')
- if(vision.semantic)$('detect').textContent='Detected areas · '+vision.objects.join(', ')+'. Check the mask before fine adjustments.'
  $('suggestion').textContent=vision.tip
  $('level').textContent=vision.angle?'Straighten '+vision.angle+'°':'No clear tilt detected'
  $('level').disabled=!vision.angle
  regions.forEach((r,i)=>{$('z'+i+'Row').title=Math.round(vision.counts[i]*100)+'% estimated coverage'})
 }
+// Parse clauses separately so a request about the sky cannot tint a face.
+// A direction changes only the requested controls. Exact look names and Auto
+// explicitly start from a new base. All actions share one undo step.
+function parseDirection(text,V){
+ const phrases=text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'')
+  .replace(/black (?:and|&) white|noir et blanc|b&w/g,'monochrome')
+  .replace(/\b(?:a little|a bit|un peu|legerement)\b/g,'slightly')
+  .replace(/\b(?:do not|don['’]t|pas de|without|sans)\b/g,'no')
+  .replace(/([a-z])\s+(?=no |keep |preserve |avoid )/g,'$1, ')
+  .split(/\s*(?:[,;.!]|\b(?:and|but|then|with|et|mais|puis|avec)\b)\s*/).filter(Boolean)
+ const labels=[],skipped=[],adjust={},effects={},local={},zones={}
+ let protect=false,reset=false
+ const aliases=[/\b(person|people|subject|sujet)\b/,/\b(skin|peau)\b/,/\b(sky|skies|ciel)\b/,
+  /\b(trees?|foliage|grass|greens|verdure|arbres)\b/,/\b(sea|water|ocean|mer|eau)\b/,
+  /\b(lights|lamps|lumieres)\b/,/\b(clothes|clothing|outfit|vetements)\b/,
+  /\b(background|backdrop|arriere.plan|fond)\b/,/\b(faces?|visage)\b/]
+ for(const part of phrases){
+  const t=part.trim()
+  if(!t)continue
+  const strength=/slight|gently|subtl|touch|softly/.test(t)?.45:/very|much|strong|deeply|tres|beaucoup/.test(t)?1.55:1
+  const negate=/\b(no|avoid|never|skip|not)\b/.test(t)
+  const lower=/\b(less|decrease|reduce|lower|softer|moins|redui\w*)\b/.test(t)
+  const i=aliases.findIndex(r=>r.test(t))
+  let hit=false
+  const put=(key,n)=>{
+   hit=true
+   const map=key in defaults?adjust:effects
+   map[key]=negate?0:Math.round(n*strength*(lower?-1:1))
+  }
+  const warmth=/cool|cold|icy|froid|bleu/.test(t)?-1:/warm|golden|amber|chaud|dore/.test(t)?1:0
+  const light=/dark|dim|deepen|assombr|fonc/.test(t)?-1:/bright|lighten|lift|open|eclair|clair|lumine/.test(t)?1:0
+  const saturation=/muted|desatur|faded|dull|ternes/.test(t)?-1:/saturat|vivid|vibran|punch|colou?rful|intense/.test(t)?1:0
+  const sign=negate?0:strength*(lower?-1:1)
+  if(i>=0){
+   if((i===1||i===8)&&/keep|preserv|protect|natural|realistic|naturel|proteg/.test(t)){
+    protect=true;hit=true
+   }else if(warmth||light||saturation||/contrast/.test(t)){
+    hit=true
+    if(light)zones[i]=Math.round(light*sign*(i===8?19:26))
+    const moves=local[i]??=[]
+    if(warmth)moves[0]=Math.round(warmth*sign*26)
+    if(saturation)moves[1]=Math.round(saturation*sign*24)
+    if(/contrast/.test(t))moves[2]=Math.round(sign*22)
+   }
+   if(hit&&V?.counts?.[i]<.003)skipped.push('Check the '+regions[i].toLowerCase()+' mask')
+  }else{
+   const band=/shadow|ombres/.test(t)?'Shadows':/highlight|hautes lumieres/.test(t)?'Highlights':
+    /\bblacks?\b/.test(t)?'Blacks':/\bwhites?\b/.test(t)?'Whites':null
+   if(band){
+    const tame=/recover|restore|tame|soften|protect/.test(t)
+    put(band,(light||(tame&&band==='Highlights'?-1:1))*22)
+   }else if(/monochrome/.test(t)){
+    if(!negate){adjust.Saturation=-100;adjust.Warmth=0;adjust.Tint=0;hit=true}
+   }else{
+    if(/nostalg|vintage|retro|analog|35mm/.test(t)){put('Fade',14);put('Grain',15);put('Warmth',9);put('Lens',17);put('Halation',26)}
+    if(/cinema|movie|dramatic|moody|filmique/.test(t)){put('Contrast',V?.portrait?10:16);put('Vignette',20);put('Halation',16)}
+    if(/noir|gloom|melanchol|night|nuit/.test(t)){put('Exposure',V?.tag?.includes('Night')?-5:-14);put('Saturation',-14);put('Contrast',12);put('Vignette',24)}
+    if(/airy|pastel|high key/.test(t)){put('Exposure',12);put('Contrast',-10);put('Fade',8)}
+    if(/dream|soft\b|hazy|romantic|glow|reve|doux/.test(t)){put('Contrast',-7);put('Diffusion',36);put('Bloom',30)}
+    if(/summer|italy|italian|sunset|sunny|coucher/.test(t)){put('Warmth',19);put('Exposure',4);put('Bloom',17)}
+    if(/\brain\w*/.test(t)){put('Warmth',-14);put('Saturation',-9)}
+    if(warmth)put('Warmth',warmth*(V?.portrait?15:22))
+    if(light||/exposure|exposition/.test(t))put('Exposure',(light||1)*12)
+    if(saturation)put(/vibran/.test(t)?'Vibrance':'Saturation',saturation*22)
+    if(/contrast/.test(t))put('Contrast',16)
+    if(/grain|gritty/.test(t))put('Grain',24)
+    if(/denoise|noise|clean|bruit/.test(t)){put('Denoise',45);adjust.Grain=0}
+    if(/clarity|crisp/.test(t))put('Clarity',21)
+    if(/sharpen|detail|nettet/.test(t))put('Sharpen',32)
+    if(/depth|separation|profondeur/.test(t))put('Separation',34)
+    if(/vignett/.test(t))put('Vignette',24)
+    if(/relight|sculpt/.test(t))put('Relight',28)
+    if(/neutral|natural|realistic|naturel|\bauto\b/.test(t)&&!negate){reset=true;hit=true}
+   }
+  }
+  if(hit)labels.push(t)
+  else skipped.push('Unrecognized · '+t)
+ }
+ return {labels,skipped,adjust,effects,local,zones,protect,reset}
+}
 function lookByText(text){
  if(!source)return
- let x=text.trim().toLowerCase(),matches=[],p=presets.find(p=>(' '+x+' ').includes(' '+p.name.toLowerCase()+' '))||custom.find(p=>x.includes(p.name.toLowerCase()))
- let changes={},effects={},region={}
- function apply(re,label,values={},extras={}){if(re.test(x)){matches.push(label);Object.assign(changes,values);Object.assign(effects,extras)}}
- apply(/nostalg|vintage|retro|analog|35mm/,'analog',{Fade:17,Grain:19,Warmth:10},{Lens:22,Halation:32})
- apply(/summer|italy|italian|sunset|golden|warm|amber|sunny/,'warm light',{Warmth:26,Exposure:6},{Bloom:18})
- apply(/cold|cool|winter|blue|icy|rain/,'cool light',{Warmth:-24})
- apply(/cinema|movie|dramatic|moody/,'cinematic contrast',{Contrast:18,Vignette:22},{Halation:19})
- apply(/dark\b|noir|gloom|melanchol|night/,'low key',{Exposure:-19,Saturation:-14,Contrast:12,Vignette:28})
- apply(/bright\b|airy|pastel|high key/,'bright',{Exposure:16,Contrast:-10,Fade:8})
- apply(/dream|soft|hazy|romantic|glow/,'soft glow',{Contrast:-8},{Diffusion:46,Bloom:44})
- apply(/saturat|punch|vibrant|vivid|colorful|colourful/,'vibrant',{Saturation:22,Contrast:10})
- apply(/muted|desaturat|faded|subtle/,'muted',{Saturation:-28,Fade:10})
- apply(/black and white|black & white|monochrome|b&w/,'monochrome',{Saturation:-100,Warmth:0})
- apply(/grain|gritty/,'grain',{Grain:32})
- apply(/no grain|clean|denoise/,'clean',{Grain:0},{Denoise:45})
- if(/japan|tokyo|neon|cyberpunk/.test(x))p=p||recipes[5]
- if(/kodak|portra/.test(x))p=recipes[8]
- if(/fuji|velvia/.test(x))p=recipes[2]
- if(/neutral|natural|realistic/.test(x)&&!matches.length&&!p)matches.push('natural')
- regions.forEach((r,i)=>{
-  let alias=['person|subject','skin','sky','trees|foliage|grass','sea|water|ocean','lights','clothes|clothing','background','face'][i]
-  let match=x.match(new RegExp('(darken|darker|dim|brighten|brighter|lift|lighten) (?:the |my )?('+alias+')'))
-  if(match){region[i]=/dark|dim/.test(match[1])?-28:25;matches.push(match[0])}
- })
- if(!matches.length&&!p)return notify('Try warm, soft glow, moody, monochrome or brighten the face.')
+ const x=text.trim().toLowerCase()
+ const p=[...custom,...presets].find(p=>p.name&&x.split(/[,;.!]/).some(t=>t.trim()===p.name.toLowerCase()))||
+   (/japan|tokyo|neon|cyberpunk/.test(x)?recipes[5]:/kodak|portra\b/.test(x)?recipes[8]:/fuji|velvia/.test(x)?recipes[2]:null)
+ const plan=parseDirection(text,vision)
+ if(!plan.labels.length&&!p)return notify('Try “lift shadows, cooler sky, no grain”.')
  remember()
- if(p||Object.keys(changes).length||matches.includes('natural')){
-  fx=initial();activeLut=null;enableAuto(true);if(!picks[0]?.adaptive)recommend();choose(p||picks[0])
-  if(p)Object.assign(adj,defaults,{Intensity:75})
-  Object.assign(adj,changes)
+ if(p||plan.reset){
+  fx=initial();activeLut=null;enableAuto(true)
+  if(!p&&!picks[0]?.adaptive)recommend()
+  choose(p||picks[0])
  }
- Object.assign(fx,effects);Object.assign(fx.zones,region);syncFx();sliders()
- $('interpreted').textContent='Applied '+[p?.name,...matches].filter(Boolean).join(' · ')
+ for(const [k,v] of Object.entries(plan.adjust))adj[k]=limitSetting(k,v)
+ for(const [k,v] of Object.entries(plan.effects))fx[k]=clamp(v,k==='Relight'?-100:0,100)
+ for(const [i,values] of Object.entries(plan.local))values.forEach((v,k)=>fx.lab.local[i][k]=clamp(v,-100,100))
+ for(const [i,v] of Object.entries(plan.zones))fx.zones[i]=clamp(v,-100,100)
+ if(plan.protect)fx.lab.protect=100
+ syncFx();sliders()
+ $('interpreted').textContent=['Applied '+[p?.name,...plan.labels].filter(Boolean).join(' · '),...plan.skipped.filter(t=>!p||!t.includes(p.name.toLowerCase()))].join(' · ')
 }
 let duelIndex=0
 function duel(){
@@ -247,7 +314,7 @@ function duel(){
    taste.pairs=[vote,...(taste.pairs||[])].slice(0,200)
    try{localStorage.luminTaste=JSON.stringify(taste)}catch{notify('Choice kept for this session.')}
    recentAnalysis.clear()
-   remember();Object.assign(adj,a);sliders();render();$('modal').close();$('teach').click()
+   remember();Object.assign(adj,a);sliders();render();$('modal').close();describeGrade(current);notify('Preference saved for similar photos.')
   }
   $('pair').append(btn)
  }
@@ -285,7 +352,8 @@ async function readFile(f){
 }
 function filesSelected(files){
  if(batching||!files.length)return
- sessionEdits.clear();recentAnalysis.clear();editingFile=null;queue=Array.from(files);fileIndex=0;openPhoto(queue[0]);updateQueue()
+ const filesToOpen=Array.from(files)
+ openPhoto(filesToOpen[0],filesToOpen)
 }
 function updateQueue(){
  $('queue').hidden=queue.length<2;$('number').textContent=(fileIndex+1)+' / '+queue.length
@@ -337,6 +405,8 @@ async function batch(){
 
  let entries={},failed=[],total=0
  const match=$('batchMatch').checked,template=snapshot()
+ const keep=$('batchKeep').checked
+ if(keep)saveSession()
  const balance=Number($('albumBalance').value)*.01,album=[]
  let original={source,stats,vision,refBase,preview,mini,tiny,current,fx,activeLut,automatic}
  batching=true;fx=initial();activeLut=null;automatic=true
@@ -355,14 +425,18 @@ async function batch(){
    if($('cancelBatch').checked)break
    $('submit').textContent='Grading '+(i+1)+' of '+queue.length
    try{
-    let f=queue[i],img=await readFile(f);mini=pixels(img,300);tiny=pixels(img,72)
+    let f=queue[i],img=f===editingFile?source:await readFile(f);mini=pixels(img,300);tiny=pixels(img,72)
     let [person,faces]=await Promise.all([personMap(mini),detectFaces(mini,-1)])
     let result=await processPhoto(mini,tiny,person,faces,-1)
     ;({vision,stats,refBase}=result)
     fx.Angle=autoAngle(vision)
     let p=result.grade||optimize(createGrade(mini,stats),tiny),c=document.createElement('canvas'),w=c.width=Math.max(1,Math.round(img.width*Math.min(1,3072/Math.max(img.width,img.height)))),h=c.height=Math.max(1,Math.round(img.height*Math.min(1,3072/Math.max(img.width,img.height)))),ctx=c.getContext('2d',{willReadFrequently:true})
     let settings=p.start.values
-    if(match){
+    const edited=keep&&sessionEdits.get(f)
+    if(edited){
+     p=restoreRecipe(edited,p);settings=edited.a;automatic=edited.auto
+     fx=structuredClone(edited.fx);activeLut=edited.lut
+    }else if(match){
      fx=structuredClone(template.fx);fx.Angle=autoAngle(vision);activeLut=template.lut;automatic=template.auto
      if(template.p.adaptive){
       const list=[p,...interpretations(p,tiny)]
@@ -371,13 +445,12 @@ async function batch(){
       for(const key in settings)settings[key]=limitSetting(key,settings[key]+template.a[key]-template.p.start.values[key])
      }else{p=template.p;settings=template.a}
     }
-    if(balance&&album[i]){
+    if(!edited&&balance&&album[i]){
      const graded=albumProfile(finish(tiny,p,settings))
      settings=albumBalance(settings,album[i],graded,album,balance)
     }
     ctx.drawImage(img,0,0,w,h)
-    for(let row=0;row<h;row+=192){
-     const part=ctx.getImageData(0,row,w,Math.min(192,h-row))
+    for(const {row,part} of canvasStrips(ctx,w,h)){
      let buffer
      if(result.grade){
       try{buffer=(await compute({type:'batchPart',token:-1,img:part,offset:row,height:h,recipe:row===0?{p,settings,fx,activeLut,automatic}:null})).img}catch{}
@@ -400,6 +473,8 @@ async function batch(){
 }
 function wireStudio(){
  addFx('lightPanel','Relight','Relight',-100,100)
+ addFx('lightPanel','Separation','Depth separation',-100,100)
+ addFx('filmPanel','Sharpen','Sharpen')
  for(let key of ['Bloom','Halation','Diffusion','Denoise','Lens','Mix'])addFx(key==='Mix'?'lutPanel':'filmPanel',key,key==='Lens'?'Vintage lens':key==='Mix'?'LUT strength':key)
  addFx('compose','Angle','Straighten',-15,15,.1)
  regions.forEach((label,i)=>addFx('masks','z'+i,label,-100,100))
@@ -407,7 +482,7 @@ function wireStudio(){
   let c=$('maskImage'),value=$('mapPreview').value
   c.hidden=value===''
   if(c.hidden||!vision)return
-  let mask=vision.maps[+value],img=new ImageData(vision.w,vision.h)
+  let mask=value==='near'?vision.near:vision.maps[+value],img=new ImageData(vision.w,vision.h)
   for(let i=0;i<mask.length;i++){let y=vision.Y[i],t=mask[i];img.data.set([y*.32+t*50,y*.32+t*180,y*.32+t*110,255],i*4)}
   paint(c,img)
  }
@@ -445,7 +520,7 @@ function wireStudio(){
  $('strip').addEventListener('click',e=>{if(e.target.closest('button'))remember()},true)
  $('earlier').onclick=()=>{openPhoto(queue[--fileIndex]);updateQueue()}
  $('later').onclick=()=>{openPhoto(queue[++fileIndex]);updateQueue()}
- $('batch').onclick=()=>dialog('Auto grade batch','Match light and color across similar scenes. Each photo still gets its own grade. Daylight and night shots stay separate. Saves a ZIP of JPEGs up to 3072 px.','<label>Album consistency<select id=albumBalance><option value=0>Off · grade independently</option><option value=60 selected>Balanced</option><option value=100>Strong</option></select></label><label class=checkline><input type=checkbox id=batchMatch> Use this look across the set</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
+ $('batch').onclick=()=>dialog('Auto grade batch','Match light and color across similar scenes. Each photo still gets its own grade. Daylight and night shots stay separate. Saves a ZIP of JPEGs up to 3072 px.','<label>Album consistency<select id=albumBalance><option value=0>Off · grade independently</option><option value=60 selected>Balanced</option><option value=100>Strong</option></select></label><label class=checkline><input type=checkbox id=batchKeep checked> Keep individual edits</label><label class=checkline><input type=checkbox id=batchMatch> Use this look on remaining photos</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
  $('file').onchange=e=>{filesSelected(e.target.files);e.target.value=''}
  stage.ondrop=e=>{e.preventDefault();stage.ondragleave();filesSelected(e.dataTransfer.files)}
  historyButtons();syncFx()

@@ -10,19 +10,34 @@ function keepAnalysis(file,result){
  if(recentAnalysis.size>2)recentAnalysis.delete(recentAnalysis.keys().next().value)
 }
 let editingFile=null
+function manualEdit(edit,V){
+ if(!edit.auto||!edit.p?.adaptive||edit.p.name!=='Auto grade'||edit.lut)return true
+ if((edit.p.autoStyle||'balanced')!==(taste.autoStyle||'balanced'))return true
+ const control=initial();control.Angle=autoAngle(V)
+ return Object.keys(defaults).some(k=>edit.a[k]!==edit.p.start.values[k])||
+  JSON.stringify(control)!==JSON.stringify(edit.fx)
+}
 function saveSession(){
  if(!editingFile||!source||queue.length<2)return
  const state=snapshot()
- if(current.adaptive){state.adaptiveName=current.name;delete state.p}
+ if(!manualEdit(state,vision)){sessionEdits.delete(editingFile);return}
+ if(current.adaptive){
+  // Preserve the selected curve if Auto refits the image on another visit.
+  // Spatial layers are the only large fields and are source-dependent.
+  const {layers,Y,hist,...recipe}=current
+  state.adaptiveName=current.name;state.recipe=recipe;delete state.p
+ }
  sessionEdits.set(editingFile,state)
- editingFile=null
+}
+function restoreRecipe(edit,base){
+ return edit.recipe?{...base,...edit.recipe}:edit.p||base
 }
 function applySession(file){
  editingFile=file
  let edit=sessionEdits.get(file)
  if(!edit)return
  if(edit.adaptiveName&&!picks.length)recommend()
- const selected=edit.adaptiveName?picks.find(p=>p.name===edit.adaptiveName):edit.p
+ const selected=edit.adaptiveName?restoreRecipe(edit,picks.find(p=>p.name===edit.adaptiveName)||picks[0]):edit.p
  if(!selected)return
  enableAuto(edit.auto);choose(selected)
  Object.assign(adj,edit.a);fx=structuredClone(edit.fx);activeLut=edit.lut

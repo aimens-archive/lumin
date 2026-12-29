@@ -200,7 +200,10 @@ function matchTable(ref,src){
  let table=[]
  for(let y=0;y<256;y++){
   let j=1;while(j<16&&src[j]<y)j++
-  table.push(mix2(ref[j-1],ref[j],unit((y-src[j-1])/Math.max(1,src[j]-src[j-1]))))
+  const f=unit((y-src[j-1])/Math.max(.001,src[j]-src[j-1]))
+  // Interpolate offsets, keeping identity even in the clipped tails.
+  const shift=mix2(ref[j-1]-src[j-1],ref[j]-src[j],f)
+  table.push(y+clamp(shift,-78,78))
  }
  return {table,colors:Array.from({length:12},(_,k)=>{
   let i=17+4*k,w=smooth(Math.min(ref[i],src[i])*60)

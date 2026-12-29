@@ -37,17 +37,21 @@ function recordExport(){
  countedExports.add(editingFile)
 }
 function showReport(){
+ const reviewed=reviewHistory(),ready=reviewed.filter(Boolean).length
  const list=autoResults(),kept=list.filter(Boolean).length
  const total=list.length,percent=total?Math.round(100*kept/total):0
  const subtitle=total?kept+' of '+total+' first exports kept Auto unchanged ('+percent+'%).':'No exports recorded yet.'
  dialog('My Auto results',subtitle,'<div id=reportPlot><progress max=100 value="'+percent+'"></progress>'+
-  '<p>Personal target · Keep Auto unchanged in 80 of your last 100 photo exports.</p></div>'+
+  '<p>Goal · 80 of 100 photos ready to export without changes.</p></div>'+
+  '<p>'+(reviewed.length?ready+' of '+reviewed.length+' photos marked ready in saved reviews.':'Test your whole set, including photos you would reject.')+'</p>'+
+  '<button type=button id=testReady>Review a set of photos</button>'+
   '<label class=checkline><input id=trackAuto type=checkbox> Count future exports</label>'+
   '<p>Counts the first export per opened photo. Excludes the demo and batch ZIPs. Only yes or no stays in this browser.</p>'+
   '<label class=checkline><input id=clearResults type=checkbox> Clear my results</label>','Save',async()=>{
    localStorage.luminCount=$('trackAuto').checked?'yes':'no'
-   if($('clearResults').checked){localStorage.removeItem('luminResults');countedExports=new WeakSet()}
+   if($('clearResults').checked){localStorage.removeItem('luminResults');localStorage.removeItem('luminReview');countedExports=new WeakSet()}
   })
+ $('testReady').onclick=()=>{$('modal').close();setTimeout(()=>blindReview('ready'),0)}
  try{$('trackAuto').checked=localStorage.luminCount==='yes'}catch{}
 }
 function learnedExport(){
@@ -87,65 +91,157 @@ function browsePairs(){
  }
  $('befores').onchange=$('afters').onchange=names
 }
-function blindReview(){
- dialog('Blind comparison','Compare Lumin with edits from another app. Use the same photo and crop. For a set, match filenames in sorted order. Each round hides and shuffles the labels.',
- '<label>Other editor<input id=editorName type=text maxlength=40 value="Lightroom Auto" required></label><label>Originals<input id=blindBefore type=file accept="image/*" multiple required></label><label>Other editor’s results<input id=blindAfter type=file accept="image/*" multiple required></label>','Start comparison',async()=>{
+function reviewHistory(){
+ try{
+  const data=JSON.parse(localStorage.luminReview||'[]')
+  return Array.isArray(data)?data.filter(x=>typeof x==='boolean').slice(-100):[]
+ }catch{return []}
+}
+function blindReview(mode='original'){
+ dialog('Review Auto','Choose photos from this device. Your current edit stays open.',
+ '<label>Review mode<select id=reviewMode><option value=original>Blind · Auto vs original</option><option value=ready>Would I export this?</option><option value=editor>Blind · Auto vs another editor</option></select></label>'+
+ '<label>Originals<input id=blindBefore type=file accept="image/*" multiple required></label>'+
+ '<div id=otherEditor hidden><label>Editor name<input id=editorName type=text maxlength=40></label><label>Edited photos<input id=blindAfter type=file accept="image/*" multiple></label><p>Use matching crops. Each set is sorted by filename.</p></div>'+
+ '<label id=keepVotes class=checkline hidden><input id=logVotes type=checkbox> Save yes or no answers on this device</label>'+
+ '<p id=reviewHelp></p>','Start review',async()=>{
   const files=id=>Array.from($(id).files).sort((x,y)=>x.name.localeCompare(y.name,undefined,{numeric:true}))
   const a=files('blindBefore'),b=files('blindAfter'),name=$('editorName').value.trim()
-  if(a.length!==b.length||!name)throw Error('Enter a name and select the same number of images.')
-  setTimeout(()=>compareSets(a,b,name),0)
+  const kind=$('reviewMode').value,other=kind==='editor',log=$('logVotes').checked
+  if(!a.length||other&&(a.length!==b.length||!name))throw Error('Enter an editor name and select the same number of images.')
+  setTimeout(()=>compareSets(a,other?b:null,other?name:'Original',kind==='ready',log),0)
  })
+ $('reviewMode').value=mode
+ $('reviewMode').onchange=()=>{
+  const k=$('reviewMode').value
+  $('otherEditor').hidden=k!=='editor';$('keepVotes').hidden=k!=='ready'
+  $('reviewHelp').textContent=k==='ready'?'See the finished Auto result alone. Mark every photo, including the ones you would skip. This test does not train Auto.':'Each pair is shuffled and the labels stay hidden until the end.'
+ }
+ $('reviewMode').onchange()
 }
-function compareSets(before,after,name){
- let results=[],reasons=[],cancel=false
- dialog('Blind comparison','','<div id=pair class=blind></div>','End comparison',async()=>{cancel=true})
+let reviewJob=-100
+function compareSets(before,after,name,ready=false,log=false){
+ const results=[],reasons=[]
+ let cancel=false,roundId=0
+ dialog(ready?'Would I export this?':'Blind comparison','','<div id=pair class=blind></div>','End review',async()=>{cancel=true})
  $('modal').addEventListener('close',()=>cancel=true,{once:true})
+ const host=$('pair')
+ if(ready)host.classList.add('one')
+ function progress(){
+  const count=v=>results.filter(x=>x===v).length
+  const errors=count('Skipped'),total=results.length-errors
+  return ready?count('Ready')+' of '+total+' reviewed photos ready to export. '+count('Adjust')+' need adjustments. '+count('Pass')+' rejected.':
+   'Auto won '+count('Lumin')+' of '+total+' rounds. '+name+' won '+count('Other')+'. Ties · '+count('Tie')+'.'
+ }
+ function next(){round().catch(fail)}
+ function end(){
+  host.replaceChildren();$('heading').textContent='Review results'
+  $('info').textContent=progress()+' Skipped · '+results.filter(v=>v==='Skipped').length+'.'
+  toolButton(host,'Save results',()=>downloadBlob(new Blob([JSON.stringify({mode:ready?'Export readiness':'Blind comparison',opponent:ready?null:name,results,reasons},null,2)],{type:'application/json'}),'Lumin-review.json'))
+  $('submit').textContent='Done'
+ }
  async function round(){
   if(cancel)return
-  const i=results.length
-  $('pair').replaceChildren()
-  if(i===before.length){
-   $('heading').textContent='Comparison results'
-   $('info').textContent='Lumin won '+results.filter(v=>v==='Lumin').length+' of '+i+' rounds. '+name+' won '+results.filter(v=>v==='Other').length+'. Ties · '+results.filter(v=>v==='Tie').length+'.'
-   toolButton($('pair'),'Save results',()=>downloadBlob(new Blob([JSON.stringify({editor:name,results,reasons},null,2)],{type:'application/json'}),'Lumin-comparison.json'))
-   $('submit').textContent='Done';return
-  }
+  const i=results.length,job=++roundId
+  host.replaceChildren()
+  if(i===before.length)return end()
   $('info').textContent='Preparing '+(i+1)+' of '+before.length+'…'
-  let input=await readFile(before[i]),other=await readFile(after[i])
+  let input=await readFile(before[i])
   if(cancel)return
-  if(Math.abs(Math.log(input.width*other.height/(input.height*other.width)))>.045){
-   $('info').textContent='These two photos have different crops. Select matching originals and edits for round '+(i+1)+'.'
-   return
-  }
-  let thumb=pixels(input,300),t=pixels(input,72)
-  let [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,-5)])
+  const other=after?await readFile(after[i]):input
   if(cancel)return
-  const res=await compute({type:'blind',token:-5,thumb,tiny:t,person,faces,custom,taste,lessons,im:pixels(input,860)})
+  if(Math.abs(Math.log(input.width*other.height/(input.height*other.width)))>.045)throw Error('Crops differ')
+  const thumb=pixels(input,300),t=pixels(input,72)
+  const [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,-5).catch(()=>[])])
   if(cancel)return
-  const flip=Math.random()>.5
-  $('info').textContent='Round '+(i+1)+' of '+before.length+' · Choose the image you prefer.'
-  const vote=value=>{
-   results.push(value);reasons.push(reason.value)
-   round().catch(fail)
-  }
-  for(let j=0;j<2;j++){
-   let own=!!j===flip,canvas=document.createElement('canvas')
-   paint(canvas,own?res.img:pixels(other,860))
-   toolButton($('pair'),j?'B':'A',()=>vote(own?'Lumin':'Other')).prepend(canvas)
-  }
+  const res=await compute({type:'blind',token:--reviewJob,thumb,tiny:t,person,faces,custom,taste,lessons,im:pixels(input,860)})
+  if(cancel||job!==roundId)return
+  $('info').textContent=(i+1)+' of '+before.length+(ready?' · Would you export Auto as it is?':' · Choose the image you prefer.')
   const reason=document.createElement('select')
-  reason.setAttribute('aria-label','Main reason for choice')
+  reason.setAttribute('aria-label',ready?'Main reason for decision':'Main reason for choice')
   for(const label of ['Overall','Light','Color','Skin','Detail','Mood'])reason.add(new Option(label,label))
-  $('pair').append(reason)
-  toolButton($('pair'),'Tie',()=>vote('Tie'))
+  const vote=value=>{
+   if(cancel||job!==roundId||results.length!==i)return
+   results.push(value);reasons.push(reason.value)
+   if(ready&&log)try{localStorage.luminReview=JSON.stringify([...reviewHistory(),value==='Ready'].slice(-100))}
+   catch{log=false;notify('Storage full. Save results at the end.')}
+   next()
+  }
+  if(ready){
+   const preview=document.createElement('canvas')
+   paint(preview,res.img);host.append(preview,reason)
+   const votes=labRow(host,'reviewVotes')
+   for(const [label,key] of [['Ready to export','Ready'],['Needs work','Adjust'],['Reject','Pass']])
+    toolButton(votes,label,()=>vote(key))
+  }else{
+   const flip=Math.random()>.5
+   for(let j=0;j<2;j++){
+    const own=!!j===flip,canvas=document.createElement('canvas')
+    paint(canvas,own?res.img:pixels(other,860))
+    toolButton(host,j?'B':'A',()=>vote(own?'Lumin':'Other')).prepend(canvas)
+   }
+   host.append(reason);toolButton(host,'Tie',()=>vote('Tie'))
+  }
+  if(i)toolButton(host,'Finish with these results',end)
  }
- function fail(e){if(!cancel)$('info').textContent='Unable to finish round '+(results.length+1)+'. Check both image files.'}
- round().catch(fail)
+ function fail(){
+  if(cancel)return
+  host.replaceChildren()
+  $('info').textContent='Could not compare photo '+(results.length+1)+'. Check the format and crop.'
+  toolButton(host,'Retry',next)
+  toolButton(host,'Skip photo',()=>{results.push('Skipped');reasons.push('File or crop');next()})
+ }
+ next()
 }
 function wireLearning(){
+ $('pickStyle').onclick=autoStyleDialog
  $('reportCard').onclick=showReport
- $('pairs').onclick=browsePairs;$('compareApps').onclick=blindReview
+ $('pairs').onclick=browsePairs;$('compareApps').onclick=()=>blindReview()
  $('feedback').onclick=()=>dialog('Rate this look',current.name+' · This changes future suggestions for photos with similar lighting and color.','<label>Preference<select id=vote><option value=1>Show more like this</option><option value=-1>Show less like this</option><option value=0>Remove rating</option></select></label>','Save rating',async()=>rateLook(+$('vote').value))
  try{$('learnOnSave').checked=localStorage.luminExportLearning==='yes'}catch{}
  $('learnOnSave').onchange=()=>{try{localStorage.luminExportLearning=$('learnOnSave').checked?'yes':'no'}catch{notify('Learning choice only applies in this session.')}}
+}
+
+// The preview worker fits each choice from the source. Only a confirmed
+// choice changes the live grade and creates a single undo step.
+function autoStyleDialog(){
+ if(!current.adaptive||!mini||batching)return
+ const image=sequence,choices=[['subtle','Subtle'],['balanced','Balanced'],['bold','Bold']]
+ const previews=new Map()
+ let selected=current.autoStyle||'balanced'
+ dialog('Auto style','Each style adapts to this photo. Applying one replaces your current edit. You can undo it.',
+  '<div id=styleCards></div><label class=checkline><input type=checkbox id=keepStyle> Use this style for future photos</label><p id=styleDetail role=status></p>',
+  'Apply to this photo',async()=>{
+   const grade=previews.get(selected)
+   if(!grade||sequence!==image)throw Error('Please wait for the previews.')
+   if($('keepStyle').checked){
+    const updated={...taste,autoStyle:selected}
+    try{localStorage.luminTaste=JSON.stringify(updated)}catch{throw Error('Allow storage, or uncheck the setting for future photos.')}
+    taste=updated;recentAnalysis.clear()
+   }
+   remember()
+   enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent=''
+   picks=[grade,...interpretations(grade,tiny),...picks.filter(p=>!p.adaptive)]
+   list(2);choose(grade)
+   if($('keepStyle').checked)notify('Auto will use this style on new photos.')
+  })
+ const host=$('styleCards')
+ const select=style=>{
+  selected=style
+  for(const card of host.children)card.setAttribute('aria-pressed',String(card.dataset.key===style))
+  const p=previews.get(style)
+  $('styleDetail').textContent=p?p.strategy+' · '+p.tried+' trials'+((taste.autoStyle||'balanced')===style?' · Current default':''):'Comparing edits…'
+  $('submit').disabled=!p
+ }
+ $('modal').addEventListener('close',()=>{$('submit').disabled=false},{once:true})
+ for(const [style,label] of choices){
+  const btn=toolButton(host,label,()=>select(style))
+  btn.dataset.key=style;btn.disabled=true
+  const c=document.createElement('canvas');btn.prepend(c)
+  compute({type:'stylePreview',token:--reviewJob,style,stats,vision,thumb:mini,tiny,lessons,taste,refBase})
+   .then(({img,grade})=>{
+    if(!host.isConnected||image!==sequence)return
+    paint(c,img);previews.set(style,grade);btn.disabled=false;select(selected)
+   }).catch(()=>{if(host.isConnected)$('styleDetail').textContent='Preview unavailable. Close and try again.'})
+ }
+ select(selected)
 }
