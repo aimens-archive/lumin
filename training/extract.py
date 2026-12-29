@@ -65,3 +65,8 @@ if __name__ == '__main__':
                 f.write(f"{row['id']},{int(row['split']=='validation')},{int(i>0)},"+
                         ','.join(f'{v:.6f}' for v in values)+'\n')
 
+    with (folder/'finished.csv').open('w') as finished:
+        for row in csv.DictReader((folder/'sources.csv').open()):
+            if row['split']=='train':
+                values=inputs(sample(row['id'])[0][None])[0]
+                finished.write(row['id']+','+','.join(f'{v:.6f}' for v in values)+'\n')

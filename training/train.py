@@ -33,6 +33,46 @@ for flag in (0, 1):
           'held-out parameter MAE', np.abs(pred[selection] - targets[selection]).mean().round(5),
           'no correction', np.abs(targets[selection]).mean().round(5))
 out = dict(taper=taper, mu=mu, sd=sd, w=model.coefs_, b=model.intercepts_)
+# Learn an additional scoring function from released stock photographs, their
+# simulated corruptions and real revision pairs. Keep the small revision-only
+# expert separate so inference can limit how much simulated data contributes.
+from sklearn.neural_network import MLPClassifier
+from sklearn.metrics import roc_auc_score
+stock = np.loadtxt(folder/'stock.csv.gz',delimiter=',',skiprows=1)
+use = stock[:,1]==0
+assert not set(stock[use,0]) & set(stock[~use,0])
+X = stock[:,3:15]
+y = stock[:,15:]
+center, spread = X[use].mean(0), X[use].std(0)
+def scale(samples):
+    return ((samples-center)/spread).clip(-4,4)
+def export(fit):
+    return dict(mu=center,sd=spread,w=fit.coefs_,b=fit.intercepts_)
+# The positive class is a finished photo. No beauty scores are assumed.
+# Reweight authentic revisions as positive examples of a photographer's choices.
+finished = np.loadtxt(folder/'finished.csv',delimiter=',')
+assert np.array_equal(finished[:,0],group[train & (changed==0)])
+positive = finished[:,1:]
+idx = np.repeat(np.where(use)[0],np.where(stock[use,2]==0,6,1))
+samples=np.concatenate([X[idx], np.repeat(positive,3,axis=0)])
+labels=np.r_[stock[idx,2]==0, np.ones(len(positive)*3)]
+judge = MLPClassifier(hidden_layer_sizes=(24,12),activation='tanh',alpha=.15,
+    max_iter=95,random_state=99,tol=.00003,n_iter_no_change=8,batch_size=512)
+judge.fit(scale(samples),labels)
+out['judge']=export(judge)
+rated=judge.predict_proba(scale(X[~use]))[:,1].reshape(-1,11)
+print('Stock train and held-out',sum(use)//11,sum(~use)//11)
+print('Holdout ROC AUC',roc_auc_score(stock[~use,2]==0,rated.flatten()))
+print('Unmodified scored above same-photo corruption',np.mean(rated[:,:1]>rated[:,1:]))
+# Equalize neutral examples and simulated changes to discourage the model
+# from assuming all photos need a strong edit.
+ids=np.repeat(np.where(use)[0],np.where(stock[use,2]==0,8,1))
+correct = MLPRegressor(hidden_layer_sizes=(32,16),activation='tanh',alpha=.012,
+    random_state=102,max_iter=110,tol=.000006,n_iter_no_change=11,batch_size=512)
+correct.fit(scale(np.vstack([X[ids],features[indices]])),np.vstack([y[ids],targets[indices]]))
+out['restoration']=export(correct)
+idx=(~use)&(stock[:,2]==1)
+print('Holdout stock restoration MAE',np.abs(correct.predict(scale(X[idx]))-y[idx]).mean(),np.abs(y[idx]).mean())
 (folder.parent / 'docs/network.js').write_text(
     '// Lumin correction model · CC BY-SA 4.0 · see training/CREDITS.md\nconst colorNet='
     + json.dumps(out, default=lambda v: v.round(7).tolist(), separators=(',', ':')) + ';\n')

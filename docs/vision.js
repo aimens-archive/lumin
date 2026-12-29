@@ -7,7 +7,27 @@ function inferPhoto(im){
  }
  let q=t=>{let a=0;return hist.findIndex(v=>(a+=v)>=t*n)/255}
  let features=[q(.05),q(.25),q(.5),q(.75),q(.95),Math.sqrt(Math.max(0,sq/n-(m/n)**2))/255,...[chroma,R,G,B].map(x=>x/n/255),dark/n,bright/n]
- return predictCorrection(features)
+ if(!n)return [0,0,0,0]
+ const base=predictCorrection(features)
+ const fix=modelPass(colorNet.restoration,features)
+ const weight=.15+.45*(1-gradeLikelihood(features))
+ return base.map((x,i)=>x*(1-weight)+clamp(fix[i],-.5,.5)*weight)
+}
+// The score estimates whether a sample resembles the finished photos in
+// training. Compare changes within a frame, never use it to rate a person.
+function gradeLikelihood(features){
+ const value=modelPass(colorNet.judge,features)[0]
+ return 1/(1+Math.exp(-value))
+}
+function modelPass(model,features){
+ let v=features.map((x,i)=>clamp((x-model.mu[i])/model.sd[i],-4,4))
+ for(let k=0;k<model.b.length;k++){
+  const next=model.b[k].slice(),weights=model.w[k]
+  for(let i=0;i<v.length;i++)
+   for(let j=0;j<next.length;j++)next[j]+=v[i]*weights[i][j]
+  v=k===model.b.length-1?next:next.map(Math.tanh)
+ }
+ return v
 }
 function predictCorrection(features){
  let v=features.map((x,i)=>clamp((x-colorNet.mu[i])/colorNet.sd[i],-3,3))
@@ -69,7 +89,9 @@ function broadWater(mask,w,h){
 function inspectPhoto(im,s,person,faces=[]){
  const {width:w,height:h,data:d}=im,n=w*h
  let maps=regions.map(()=>new Float32Array(n)),Y=new Float32Array(n),hot=new Float32Array(n)
- let counts=maps.map(()=>0),cx=0,cy=0,mass=0
+ const labels=faces.segments,detected=new Uint32Array(151),skinColors=skinSamples(im,faces)
+ const depth=new Float32Array(n)
+ let counts=maps.map(()=>0),cx=0,mass=0
  for(let i=0;i<n;i++){
   let u=(i%w+.5)/w,v=(Math.floor(i/w)+.5)/h,j=i*4,r=d[j],g=d[j+1],b=d[j+2],y=Y[i]=lum(r,g,b)
   let skin=complexion(r,g,b),p=person?smooth((person[i]-.12)/.76):skin*.48,face=0
@@ -78,27 +100,47 @@ function inspectPhoto(im,s,person,faces=[]){
    face=Math.max(face,smooth((1.07-Math.hypot(dx*1.62,dy*1.3))/.35))
    if(!person)p=Math.max(p,smooth((dy-.38)*3)*smooth((1.42-Math.abs(dx))/.55)*smooth(4-dy))
   }
-  p=Math.max(p,face);skin=Math.max(skin,face*.85)
+  const label=labels?.[i]||0
+  detected[label]++
+  if(label)p=label===13?Math.max(.88,p):p*.42
+  p=Math.max(p,face)
+  if(face||p>.12){
+   let likeness=0
+   for(let k=0;k<skinColors.length;k++){
+    const [a,c]=skinColors[k],da=(r-y)/(y+36)-a,dc=(b-y)/(y+36)-c
+    likeness=Math.max(likeness,smooth(1-(da*da+dc*dc)*33))
+   }
+   skin=Math.max(skin,p*likeness*.88,face*.86)
+  }
   let blue=smooth((b-r+6)/40)*smooth((b-g+22)/34),green=smooth((g-r+4)/29)*smooth((g-b)/28)
   let sky=(1-p)*smooth((.64-v)/.34)*Math.max(blue,smooth((y-162)/67)*.75)*(1-green)
   let water=(1-p)*smooth((v-.42)/.27)*blue*smooth((g-r+8)/40)
+  if(label){
+   sky=label===3?Math.max(sky,.94):sky*.28
+   green=label===5||label===10||label===18||label===73?Math.max(.84,green):green*.4
+   water=label===22||label===27||label===61||label===114||label===129?Math.max(.87,water):water*.24
+   if(label===21||label===77||label===81||label===84||label===91||label===103||label===104||label===121||label===127||label===128)depth[i]=1
+  }
   hot[i]=smooth((y-165)/82)
   let values=[p,skin*(person?.28+.72*p:1),sky,(1-p)*green,water,hot[i],p*(1-skin)*smooth((v-.23)*6),1-p,faces.length?face:skin*p]
   for(let k=0;k<maps.length;k++){maps[k][i]=values[k];counts[k]+=values[k]/n}
-  let weight=person?p:face
-  mass+=weight;cx+=u*weight;cy+=v*weight
+  let weight=person||labels?p:face
+  mass+=weight;cx+=u*weight
  }
- counts=refineMaps(maps,Y,w,h,!!person||!!faces.length)
+ counts=refineMaps(maps,Y,w,h,!!person||!!labels||!!faces.length)
  let [human,skin,sky,green,water,lights]=counts
  const waterside=water>.047&&sky>.04&&broadWater(maps[4],w,h)
  const nightLights=s.mid<75&&(lights>.005||(s.hi-s.mid>80&&s.scene.features.gold>.15&&sky>.04))
  let tag='Mixed light'
  // A distant pedestrian should not override the light of a street scene.
- const portrait=faces.some(f=>f.size>Math.min(w,h)*.105)||!!person&&(human>.24||human>.13&&counts[8]>.014)
+ const portrait=faces.some(f=>f.size>Math.min(w,h)*.105)||!!(person||labels)&&(human>.24||human>.13&&counts[8]>.014)
  if(portrait)tag='Portrait'
  else if(nightLights)tag='Night lights'
  else if(waterside)tag='Waterside'
  else if(s.mid<72)tag='Low light'
+ else if(detected[6]+detected[8]+detected[15]+detected[20]+detected[24]>.16*n)tag='Indoor light'
+ else if(detected[2]+detected[49]+detected[7]>.31*n)tag='City light'
+ else if(detected[17]>.14*n)tag='Mountain light'
  else if(green>.11)tag='Green landscape'
  else if(s.warm>33&&lights>.025)tag='Golden light'
  else if(sky>.085)tag='Open sky'
@@ -109,7 +151,8 @@ function inspectPhoto(im,s,person,faces=[]){
  else if(tag==='Open sky'||tag==='Waterside')tip='Try placing the horizon on the lower third for more sky, or the upper third to emphasize the foreground.'
  let radius=Math.max(1,Math.round(Math.min(w,h)/45))
  let glow=box(box(hot,w,h,radius),w,h,radius*2)
- const V=computeScene({portrait,maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person,net:inferPhoto(im)},s)
+ const objects=summarizeObjects(detected,n)
+ const V=computeScene({portrait,objects,semantic:!!labels,depth:box(depth,w,h,radius),maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person||!!labels,net:inferPhoto(im)},s)
  V.areas=regionalProfile(im,V)
  return V
 }
@@ -137,11 +180,25 @@ function matchTable(ref,src){
   return [1+w*clamp(ref[i+1]/Math.max(1,src[i+1])-1,-.5,.7),clamp(Math.sin(t),-.26,.26)*w]
  })}
 }
-let faceModel
+let faceModel,visionRuntime
+function prepareVision(){
+ return visionRuntime??=(async()=>{
+  if(typeof document==='undefined'){
+   try{
+    importScripts('vendor/tf-backend-wasm.min.js')
+    tf.wasm.setWasmPaths(new URL('vendor/',self.location.href).href)
+    tf.env().set('WASM_HAS_MULTITHREAD_SUPPORT',false)
+    await tf.setBackend('wasm')
+    if(tf.getBackend()==='wasm'){await tf.ready();return}
+   }catch{}
+  }
+  await tf.setBackend('cpu');await tf.ready()
+ })()
+}
 async function faceBoxes(im){
  try{
   if(typeof tf==='undefined')await loadScript('vendor/tf.min.js')
-  if(!faceModel)faceModel=(async()=>{await tf.setBackend('cpu');await tf.ready();return tf.loadGraphModel('vendor/blazeface.json')})()
+  if(!faceModel)faceModel=(async()=>{await prepareVision();return tf.loadGraphModel('vendor/blazeface.json')})()
   let net=await faceModel,c=typeof document==='undefined'?new OffscreenCanvas(1,1):document.createElement('canvas'),dim=Math.max(im.width,im.height),ox=Math.floor((dim-im.width)/2),oy=Math.floor((dim-im.height)/2)
   c.width=c.height=dim;c.getContext('2d').putImageData(im,ox,oy)
   return tf.tidy(()=>{
@@ -230,4 +287,49 @@ function blendAreaProfiles(a,b){
   const add=b[i],w=row[0]+add[0]
   return row.map((x,k)=>!k?w:w?(x*row[0]+add[k]*add[0])/w:0)
  })
+}
+
+// DeepLab's ADE20K IDs are one-based. Inference runs only on the analysis
+// thumbnail. Retain the compact label map in the worker until masks are built.
+let semanticNet
+async function classifyRegions(im){
+ if(typeof tf==='undefined')importScripts('vendor/tf.min.js')
+ if(!semanticNet)semanticNet=(async()=>{
+  await prepareVision()
+  if(tf.getBackend()!=='wasm')throw Error('Needs WebAssembly')
+  return tf.loadGraphModel('vendor/ade20k.json')
+ })()
+ const net=await semanticNet
+ const scale=257/Math.max(im.width,im.height)
+ const input=tf.tidy(()=>tf.image.resizeBilinear(tf.browser.fromPixels(im),
+  [Math.max(1,Math.round(scale*im.height)),Math.max(1,Math.round(scale*im.width))]).toInt().expandDims())
+ let out
+ try{
+  out=net.predict(input)
+  const labels=tf.tidy(()=>Uint8Array.from(tf.image.resizeNearestNeighbor(out.squeeze([0]).expandDims(-1),[im.height,im.width]).dataSync()))
+  if(labels.length!==im.width*im.height)throw Error('Unexpected label dimensions')
+  return labels
+ }finally{input.dispose();out?.dispose()}
+}
+function summarizeObjects(counts,n){
+ const names={1:'wall',2:'building',3:'sky',5:'trees',6:'ceiling',7:'road',9:'window',10:'grass',12:'pavement',13:'people',17:'mountain',18:'plants',20:'chair',21:'car',22:'water',26:'house',27:'sea',30:'field',34:'desk',35:'rocks',37:'lamp',44:'sign',47:'sand',49:'skyscraper',53:'path',61:'river',62:'bridge',67:'flowers',69:'hills',73:'palm',77:'boat',81:'bus',84:'truck',85:'tower',88:'streetlight',91:'plane',93:'clothing',102:'stage',103:'van',104:'ship',119:'oven',121:'food',127:'animal',128:'bicycle',129:'lake'}
+ return Object.keys(names).filter(i=>counts[i]>.012*n).sort((a,b)=>counts[b]-counts[a]).slice(0,5).map(i=>names[i])
+}
+// Sample each detected face independently in luminance-normalized chroma.
+// A dark or cool-lit face should not have to satisfy a fixed red threshold.
+function skinSamples(im,faces){
+ const {data:d,width:w,height:h}=im,profiles=[]
+ for(const f of faces.slice(0,8)){
+  const r=Math.max(2,f.size*.24),a=[],b=[]
+  for(let y=Math.max(0,Math.floor(f.cy-r));y<Math.min(h,f.cy+r);y++){
+   for(let x=Math.max(0,Math.floor(f.cx-r));x<Math.min(w,f.cx+r);x++){
+    const k=4*(x+y*w),l=lum(d[k],d[k+1],d[k+2])
+    if(l<10||l>246||d[k+3]<128)continue
+    a.push((d[k]-l)/(l+36));b.push((d[k+2]-l)/(l+36))
+   }
+  }
+  const mid=v=>v.sort((x,y)=>x-y)[v.length>>1]
+  if(a.length>=8)profiles.push([mid(a),mid(b)])
+ }
+ return profiles
 }

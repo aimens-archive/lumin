@@ -104,3 +104,19 @@ The original creators do not endorse Lumin.
 - [92988609](https://commons.wikimedia.org/wiki/File:Karst_peaks_with_sea_of_clouds_at_sunrise,_South_view_from_the_top_of_Mount_Nam_Xay,_Vang_Vieng,_Laos.jpg) by Basile Morin · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)
 - [94868549](https://commons.wikimedia.org/wiki/File:T%C3%BCbingen_-_Neckarinsel_-_Blick_entlang_Neckar_im_Herbst.jpg) by Roman Eisele · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)
 - [96222150](https://commons.wikimedia.org/wiki/File:Bad_Rappenau_-_Bonfeld_-_M%C3%BChlberg_-_Eiche_s%C3%BCdlich_vom_Weg_im_November_mit_Gegenlicht.jpg) by Roman Eisele · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)
+
+## Additional training data
+
+The stock measurements come from [PxHere](https://pxhere.com/) via the
+[nyuuzyou/pxhere CC0 dataset](https://huggingface.co/datasets/nyuuzyou/pxhere).
+See stock-ids.csv for the shard, source ID and split. Each source is at
+https://pxhere.com/en/photo/ followed by its numeric ID. Run
+`python training/stock.py /path/to/shards` on shards 309, 198, 426 and 412
+to regenerate these measurements. No user photos are included.
+
+3,420 usable source images yielded 3,072 training and 348 validation
+images, with ten synthetic variations per source. The classifier learns
+to distinguish intact photos from simulated exposure, contrast, saturation
+and cast changes. The restoration network estimates corrections. Real
+revisions provide a separate signal. These scores do not measure beauty
+or demonstrate a preference over another editor.

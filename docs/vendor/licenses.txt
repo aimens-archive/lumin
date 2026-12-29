@@ -937,3 +937,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Google / The TensorFlow Authors. Apache License 2.0 (above).
+TensorFlow.js WebAssembly backend 4.22.0
+https://www.npmjs.com/package/@tensorflow/tfjs-backend-wasm/v/4.22.0
+DeepLab MobileNet ADE20K, quantized, v1
+https://tfhub.dev/tensorflow/tfjs-model/deeplab/ade20k/1/quantized/1/1
+Changes by Lumin: graph sizes and pooling adjusted to a 257 pixel input,
+weights path renamed locally. Original trained weights retained.
