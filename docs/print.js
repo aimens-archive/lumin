@@ -61,7 +61,7 @@ function p3Context(){
  canvas.width=canvas.height=1
  try{
   const ctx=canvas.getContext('2d',{colorSpace:'display-p3',willReadFrequently:true})
-  return ctx?.getImageData(0,0,1,{colorSpace:'display-p3'}).colorSpace==='display-p3'?ctx:null
+  return ctx?.getImageData(0,0,1,1,{colorSpace:'display-p3'}).colorSpace==='display-p3'?ctx:null
  }catch{return null}
 }
 const linearLut=Float32Array.from({length:4097},(_,i)=>{

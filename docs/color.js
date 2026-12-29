@@ -56,9 +56,12 @@ function optimize(p,im){
  // backlighting, washed-out contrast or a learned preference.
  const need=Math.max(smooth((150-p.span)/85),smooth((91-mid)/45)*room,vision.dim||0,
    unit(Math.abs(gamma)*3+Math.abs(contrast)),unit(pref.total*.4))
+ // If contrast is healthy and color is weak, try restoring chroma without
+ // pulling high-key or low-key photos toward middle gray.
+ const muted=mono*smooth((53-original.color)/33)*smooth((p.span-110)/77)*(1-need*.8)
  const target={
-  mean:mix2(original.mean,124,.45*room*bright*p.signal),
-  sd:mix2(original.sd,clamp(original.sd+7,43,71),p.signal*.82),
+  mean:mix2(original.mean,124,.45*room*bright*p.signal*(1-muted*.88)),
+  sd:mix2(original.sd,clamp(original.sd+7,43,71),p.signal*.82*(1-muted*.8)),
   color:original.color+mono*clamp((65-original.color)*.44,-5,16)
  }
  const seed={...defaults,Intensity:100,
@@ -86,6 +89,7 @@ function optimize(p,im){
      -q.shift*(portrait?.092:.045)-Math.abs(q.color-target.color)*.039
      -.009*(Math.abs(a.Exposure)+Math.abs(a.Saturation)+Math.abs(a.Warmth))
   v+=4.6*(q.merit-original.merit)+.82*pref.score(a)
+  v-=muted*(.1*Math.abs(q.mean-original.mean)+.09*Math.abs(q.sd-original.sd)+.065*Math.abs(q.color-target.color))
   v-=sound*(Math.abs(q.mean-original.mean)*.056+Math.abs(q.sd-original.sd)*.043+Math.abs(q.color-original.color)*.038)
   const margin=2+6*need+3*(1-sound)
   v-=(1-need)*(.028*q.change+.18*Math.max(0,q.change-margin)+.11*Math.max(0,Math.abs(q.mean-original.mean)-6))
@@ -98,6 +102,12 @@ function optimize(p,im){
  test({...defaults,Intensity:100})
  test(seed)
  test({...seed,Exposure:0,Warmth:0,Contrast:0,Saturation:0})
+ if(muted>.1){
+  const amount=clamp(Math.round(muted*55+sat*23),10,58)
+  for(const strength of [24,44,68]){
+   test({...defaults,Intensity:strength,Vibrance:amount,Saturation:Math.round(amount*.24)})
+  }
+ }
  const trials=[
   ['Exposure',Math.round((6+5*p.dark)*room*bright*p.signal)],
   ['Contrast',Math.round((6+7*p.flat)*(1-.6*p.grain)*p.signal)],

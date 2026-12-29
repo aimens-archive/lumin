@@ -237,7 +237,7 @@ function duel(){
   return a
  })
  if(Math.random()<.5)pair.reverse()
- dialog('Which do you prefer?','Choose a version to teach Lumin your taste for similar photos.','<div id=pair></div>','Keep current edit',async()=>{})
+ dialog('Which do you prefer?','Choose a version to teach Lumin your taste for similar photos.','<div id=pair class=blind></div>','Keep current edit',async()=>{})
  for(let [i,a] of pair.entries()){
   let btn=document.createElement('button'),c=document.createElement('canvas')
   btn.type='button';paint(c,finish(mini,current,a));btn.append(c,i?'B':'A')

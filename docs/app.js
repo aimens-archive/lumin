@@ -152,7 +152,7 @@ function persist(arr){
  try{localStorage.luminLooks=JSON.stringify(arr);custom=arr}catch{throw Error('Allow browser storage to save your looks.')}
 }
 function learn(old){
- dialog(old?'Refine '+old.name:'Match a reference','Lighting matches the color of shadows, midtones and highlights. Regions compare similar subjects such as people and sky. Only the profile is saved.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><label>First image weight<select id=refWeight><option value=1>Equal blend</option><option value=2>2× influence</option><option value=4>4× influence</option></select></label><fieldset class=parts><legend>Match</legend>'+['color','tone','lighting','grain','areas'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+(k==='areas'?'Match regions':k)+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
+ dialog(old?'Refine '+old.name:'Match a reference','Lighting matches the color of shadows, midtones and highlights. Regions compare similar subjects such as people and sky. Only the profile is saved.',(old?'':'<label>Look name<input type=text id=nickname maxlength=44 required placeholder="Midnight in Tokyo"></label>')+'<label>Reference images<input type=file id=refs accept="image/*" multiple required></label><label id=refWeightRow hidden>First image weight<select id=refWeight><option value=1>Equal blend</option><option value=2>2× influence</option><option value=4>4× influence</option></select></label><fieldset class=parts><legend>Match</legend>'+['color','tone','lighting','grain','areas'].map(k=>'<label><input id="ref'+k+'" type=checkbox '+(old?.parts?.[k]===false?'':'checked')+'>'+(k==='areas'?'Match regions':k)+'</label>').join('')+'</fieldset>',old?'Update look':'Save and apply',async()=>{
  let name=old?old.name:$('nickname').value.trim()
  if(!name)throw Error('Give this look a name.')
  if(!old&&custom.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Name already used. Choose another or add references to that look.')
@@ -184,6 +184,11 @@ function learn(old){
  }
  remember();persist([profile,...custom.filter(p=>p.name!==old?.name)]);list(true);choose(profile);revealInspector();Object.assign(adj,defaults,{Intensity:100});sliders()
  })
+ $('refs').onchange=()=>{
+  const useWeight=!!old||$('refs').files.length>1
+  $('refWeightRow').hidden=!useWeight
+  if(!useWeight)$('refWeight').value='1'
+ }
 }
 $('learn').onclick=()=>learn();$('more').onclick=()=>learn(current)
 $('remove').onclick=()=>dialog('Delete this look?','This removes “'+current.name+'” and its learned profile from this browser.','','Delete look',()=>{persist(custom.filter(p=>p.name!==current.name));list(!!custom.length);choose(custom[0]||presets[0])})

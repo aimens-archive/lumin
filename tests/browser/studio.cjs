@@ -83,12 +83,29 @@ async function run() {
     await page.tap('#exitZoom')
     await page.tap('#undo')
     assert.equal(await slider.inputValue(), start)
-    console.log('Phone layout, preview during drag and undo passed')
+    await page.tap('[data-key=Relight]')
+    assert.ok(await page.locator('#phoneRange [data-fx=Relight]').isVisible())
+    await page.tap('[data-key=Exposure]')
+    // Saving a lesson must never overwrite the image at partial strength.
+    await page.evaluate(() => {
+      const old = { ...adj }
+      for (const strength of [0, 50]) {
+        Object.assign(adj, { Intensity: strength, Warmth: 45 })
+        const before = finish(tiny, current).data
+        document.getElementById('teach').click()
+        const after = finish(tiny, current).data
+        if (!after.every((v, i) => v === before[i])) throw Error('Learn changed the displayed grade')
+      }
+      Object.assign(adj, old)
+      sliders()
+    })
+    console.log('Phone layout, Relight, live preview, learning and undo passed')
     await page.tap('[data-section=Looks]')
     await page.tap('#learn')
     await page.fill('#nickname', 'Evening')
     await page.setInputFiles('#refs', 'docs/sample.jpg')
     assert.ok(await page.isChecked('#refareas'))
+    assert.ok(await page.isChecked('#reflighting'))
     await submit(page)
     assert.match(await page.textContent('#look'), /Evening/)
     await page.tap('[data-section=Light]')
@@ -137,6 +154,13 @@ async function run() {
     await second.setViewportSize({ width: 1365, height: 820 })
     await second.waitForSelector('body:not(.phoneMode) #save')
     await second.click('#save')
+    const wide = await second.evaluate(() => {
+      try {
+        const ctx = document.createElement('canvas').getContext('2d', { colorSpace: 'display-p3' })
+        return ctx.getImageData(0, 0, 1, 1, { colorSpace: 'display-p3' }).colorSpace === 'display-p3'
+      } catch { return false }
+    })
+    assert.equal(await second.locator('#format option[value=p3]').count(), wide ? 1 : 0)
     const downloading = second.waitForEvent('download')
     await second.click('#submit')
     const file = await downloading
