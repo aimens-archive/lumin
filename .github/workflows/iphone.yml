@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -24,6 +24,13 @@ jobs:
             cd "$RUNNER_TEMP/build/Release-$sdk"
             test -f Lumin.app/network.js
             test -f Lumin.app/vision.js
+            for file in index.html processor.js local.js repair.js retouch.js vendor/ade20k.bin; do
+              test -s "Lumin.app/docs/$file"
+            done
+            sips -z 120 120 Lumin.app/docs/icon.png --out Lumin.app/AppIcon60x60@2x.png
+            sips -z 180 180 Lumin.app/docs/icon.png --out Lumin.app/AppIcon60x60@3x.png
+            plutil -replace CFBundleIcons -json '{"CFBundlePrimaryIcon":{"CFBundleIconFiles":["AppIcon60x60"]}}' Lumin.app/Info.plist
+            plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' Lumin.app/Info.plist
             ditto -c -k --keepParent Lumin.app "$GITHUB_WORKSPACE/Lumin-$sdk.zip"
             cd "$GITHUB_WORKSPACE"
           done

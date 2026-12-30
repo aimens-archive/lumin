@@ -547,5 +547,6 @@ function wireStudio(){
  $('file').onchange=e=>{filesSelected(e.target.files);e.target.value=''}
  stage.ondrop=e=>{e.preventDefault();stage.ondragleave();if(!document.body.classList.contains('placing'))filesSelected(e.dataTransfer.files)}
  historyButtons();syncFx()
- if('serviceWorker' in navigator)setTimeout(()=>navigator.serviceWorker.register('offline.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline copy ready on this device.'}).catch(()=>{$('offline').textContent='Offline caching unavailable in this browser.'}),3500)
+ if(location.hostname==='127.0.0.1'&&location.pathname.length>32)$('offline').textContent='Studio and models installed on this iPhone.'
+ else if('serviceWorker' in navigator)setTimeout(()=>navigator.serviceWorker.register('offline.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline copy ready on this device.'}).catch(()=>{$('offline').textContent='Offline caching unavailable in this browser.'}),3500)
 }

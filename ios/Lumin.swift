@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 @main
 struct LuminApp: App {
     var body: some Scene {
-        WindowGroup { Studio().preferredColorScheme(.dark) }
+        WindowGroup { FullStudio().preferredColorScheme(.dark) }
     }
 }
 
@@ -259,7 +259,8 @@ private struct Activity: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-private struct Studio: View {
+struct Studio: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var processor = Developer()
     @State private var photo: PhotosPickerItem?
     @State private var ref: PhotosPickerItem?
@@ -402,7 +403,7 @@ private struct Studio: View {
                         .monospacedDigit().frame(width: 62)
                 }.padding(.horizontal)
             }
-            Link("Open the full Lumin studio", destination: URL(string: "https://aimens-archive.github.io/lumin/?v=12")!)
+            Button("Back to full studio") { dismiss() }
                 .font(.footnote).padding(.bottom, 6)
         }
         .tint(lime).disabled(working)
