@@ -1,7 +1,14 @@
 let vision,refBase,historyList=[],future=[],queue=[],fileIndex=0,activeLut=null,chain=Promise.resolve(),batching=false
-const initial=()=>({Relight:0,Separation:0,Sharpen:0,Bloom:0,Halation:0,Diffusion:0,Denoise:0,Angle:0,Lens:0,Mix:100,lab:newLab(),zones:regions.map(()=>0)})
+const initial=()=>({layers:[],heals:[],Relight:0,Separation:0,Sharpen:0,Bloom:0,Halation:0,Diffusion:0,Denoise:0,Angle:0,Lens:0,Mix:100,lab:newLab(),zones:regions.map(()=>0)})
 let fx=initial()
-const snapshot=()=>({p:current,a:{...adj},fx:structuredClone(fx),lut:activeLut,auto:automatic,caption:$('interpreted').textContent})
+// Patch pixels are immutable. Share them across undo states.
+function copyFX(state){
+ return {...structuredClone({...state,heals:[]}),heals:[...(state.heals||[])]}
+}
+function resetGradeFx(){
+ return {...initial(),layers:fx.layers||[],heals:fx.heals||[]}
+}
+const snapshot=()=>({p:current,a:{...adj},fx:copyFX(fx),lut:activeLut,auto:automatic,caption:$('interpreted').textContent})
 function remember(){
  if(!source||batching||$('stage').classList.contains('working'))return
  historyList.push(snapshot());if(historyList.length>30)historyList.shift()
@@ -284,13 +291,13 @@ function parseDirection(text,V){
 function lookByText(text){
  if(!source)return
  const x=text.trim().toLowerCase()
- const p=[...custom,...presets].find(p=>p.name&&x.split(/[,;.!]/).some(t=>t.trim()===p.name.toLowerCase()))||
+ const p=[...custom,...(typeof filmChoices==='function'?filmChoices():presets)].find(p=>p.name&&x.split(/[,;.!]/).some(t=>t.trim()===p.name.toLowerCase()))||
    (/japan|tokyo|neon|cyberpunk/.test(x)?recipes[5]:/kodak|portra\b/.test(x)?recipes[8]:/fuji|velvia/.test(x)?recipes[2]:null)
  const plan=parseDirection(text,vision)
  if(!plan.labels.length&&!p)return notify('Try “lift shadows, cooler sky, no grain”.')
  remember()
  if(p||plan.reset){
-  fx=initial();activeLut=null;enableAuto(true)
+  fx=plan.reset?initial():resetGradeFx();activeLut=null;enableAuto(true)
   if(!p&&!picks[0]?.adaptive)recommend()
   choose(p||picks[0])
  }
@@ -451,10 +458,12 @@ async function batch(){
      p=restoreRecipe(edited,p);settings=edited.a;automatic=edited.auto
      fx=structuredClone(edited.fx);activeLut=edited.lut
     }else if(match){
-     fx=structuredClone(template.fx);fx.Angle=autoAngle(vision);activeLut=template.lut;automatic=template.auto
+     fx=copyFX(template.fx)
+     if(f!==editingFile){fx.layers=[];fx.heals=[]}
+     fx.Angle=autoAngle(vision);activeLut=template.lut;automatic=template.auto
      if(template.p.adaptive){
       const list=[p,...interpretations(p,tiny)]
-      p=list.find(item=>item.name===template.p.name)||p
+      p=list.find(item=>template.p.direction?item.direction===template.p.direction:item.name===template.p.name)||p
       settings={...p.start.values}
       for(const key in settings)settings[key]=limitSetting(key,settings[key]+template.a[key]-template.p.start.values[key])
      }else{p=template.p;settings=template.a}
@@ -524,9 +533,9 @@ function wireStudio(){
  $('clearLut').onclick=()=>{remember();activeLut=null;syncFx();render()}
  $('writeLut').onclick=exportCube
  $('undo').onclick=()=>restore(historyList,future);$('redo').onclick=()=>restore(future,historyList)
- document.addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range]'))remember()},true)
+ document.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('placing')&&e.target.matches('input[type=range]'))remember()},true)
  document.addEventListener('keydown',e=>{
-  if($('modal').open||e.target.matches('input[type=text]'))return
+  if($('modal').open||document.body.classList.contains('placing')||e.target.matches('input[type=text]'))return
   if(e.target.matches('input[type=range]')&&/Arrow|Home|End|Page/.test(e.key))remember()
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
  })
@@ -536,7 +545,7 @@ function wireStudio(){
  $('later').onclick=()=>{openPhoto(queue[++fileIndex]);updateQueue()}
  $('batch').onclick=()=>dialog('Auto grade batch','Match light and color across similar scenes. Each photo still gets its own grade. Daylight and night shots stay separate. Saves a ZIP of JPEGs up to 3072 px.','<label>Album consistency<select id=albumBalance><option value=0>Off · grade independently</option><option value=60 selected>Balanced</option><option value=100>Strong</option></select></label><label class=checkline><input type=checkbox id=batchKeep checked> Keep individual edits</label><label class=checkline><input type=checkbox id=batchMatch> Use this look on remaining photos</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
  $('file').onchange=e=>{filesSelected(e.target.files);e.target.value=''}
- stage.ondrop=e=>{e.preventDefault();stage.ondragleave();filesSelected(e.dataTransfer.files)}
+ stage.ondrop=e=>{e.preventDefault();stage.ondragleave();if(!document.body.classList.contains('placing'))filesSelected(e.dataTransfer.files)}
  historyButtons();syncFx()
  if('serviceWorker' in navigator)setTimeout(()=>navigator.serviceWorker.register('offline.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline copy ready on this device.'}).catch(()=>{$('offline').textContent='Offline caching unavailable in this browser.'}),3500)
 }

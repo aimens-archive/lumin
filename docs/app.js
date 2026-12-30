@@ -42,6 +42,7 @@ function choose(p){
  $('why').hidden=!!p.adaptive||!p.strength||!automatic
  $('prefer').hidden=p.adaptive||!p.strength
  $('prefer').textContent=taste[tasteKey(p)]&&!taste[tasteKey(p)].dislike?'♥ Preferred':'♡ Prefer this'
+ if(!p.metrics)$('why').hidden=true
  if(p.strength&&!p.adaptive&&p.metrics){
  const S=stats.scene,q=p.metrics
  let actions=[S.flat>.35?'Deepens local contrast':S.bias>12?'Lifts dim midtones':S.bias< -10?'Tames bright midtones':'Balances midtones',q.color>stats.chroma+5?'adds color depth':q.color<stats.chroma-4?'softens strong colors':'preserves color intensity']
@@ -59,10 +60,11 @@ function choose(p){
  render()
 }
 function list(own,append=null){
+ $('browseFilms').hidden=!!own;$('learn').hidden=!own
  personal=own;$('smart').classList.toggle('active',own===2);$('mine').classList.toggle('active',own===true);$('films').classList.toggle('active',!own)
  let strip=$('strip');if(!append){resetThumbnails();strip.replaceChildren();strip.scrollLeft=0}
  if(own===true&&!custom.length)strip.innerHTML='<p>Use Match style to save a look from one or more reference photos.</p>'
- for(let p of append||(own===2?picks:own?custom:[...presets,...recipes])){
+ for(let p of append||(own===2?picks.filter(p=>p.adaptive):own?custom:filmChoices())){
  let b=document.createElement('button'),c=document.createElement('canvas'),t=document.createElement('span')
  b.profile=p;b.title=t.textContent=p.name;b.append(c,t);strip.append(b);b.onclick=()=>{choose(p);revealInspector()};markActive(b,current)
  scheduleThumbnail(c,p)
@@ -79,7 +81,7 @@ async function nativeDecode(f){
 let sequence=0
 async function openPhoto(f,newQueue){
  let id=++sequence;saveSession();$('mapping').hidden=true;$('busyNote').textContent='Opening photo…'
- loading(true);readyRank=null;$('sceneName').textContent='Opening photo…'
+ loading(true);$('sceneName').textContent='Opening photo…'
  try{
  let img=await readFile(f);if(id!==sequence)return
  let thumb=pixels(img,300),t=pixels(img,72)
@@ -99,8 +101,10 @@ async function openPhoto(f,newQueue){
  source=img;preview=view;mini=thumb;tiny=t;startPainter(img)
  $('filename').textContent=f?f.name:'Tokyo dusk.jpg';$('dims').textContent=img.width+' × '+img.height+(img.sensor?' · RAW 16':'')+(img.reduced?' · Half size':'')
  paint($('orig'),preview);compareView(false);Object.assign(adj,defaults);sliders()
- if(automatic&&result.grade){readyRank=id;picks=[result.grade,...interpretations(result.grade,t),...(result.ranked||[])];list(2);choose(result.grade)
- if(cached&&!result.ranked)requestRanking(id,thumb,t)}
+ if(automatic&&result.grade){
+  picks=[result.grade,...(result.options||interpretations(result.grade,t))]
+  list(2);choose(result.grade)
+ }
  else if(automatic)recommend()
  else {if(current.strength)current=presets.at(-1);list(!!current.count);choose(current)}
  applySession(f)
@@ -124,15 +128,20 @@ function enableAuto(v){
 }
 function recommend(){
  if(!tiny)return
- enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent='';const main=optimize(createGrade(mini,stats),tiny);picks=[main,...interpretations(main,tiny)];list(2);choose(picks[0])
- readyRank=sequence;requestRanking(sequence,mini,tiny)
+ enableAuto(true);fx=resetGradeFx();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent='';const local=fx
+ try{
+  fx=initial()
+  const main=optimize(createGrade(mini,stats),tiny)
+  picks=[main,...interpretations(main,tiny)]
+ }finally{fx=local}
+ list(2);choose(picks[0])
 }
 function returnToAuto(){
  if(!picks[0]?.adaptive)return recommend()
- enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent=''
+ enableAuto(true);fx=resetGradeFx();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent=''
  list(2);choose(picks[0])
 }
-$('smart').onclick=()=>{if(picks.length)list(2);else returnToAuto()}
+$('smart').onclick=()=>{if(picks.length)list(2);else{remember();returnToAuto()}}
 $('prefer').onclick=()=>{
  recentAnalysis.clear();let key=tasteKey(current)
  if(taste[key]&&!taste[key].dislike)delete taste[key];else recordTaste(key,false)

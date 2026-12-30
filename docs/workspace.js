@@ -11,7 +11,7 @@ function keepAnalysis(file,result){
 }
 let editingFile=null
 function manualEdit(edit,V){
- if(!edit.auto||!edit.p?.adaptive||edit.p.name!=='Auto grade'||edit.lut)return true
+ if(edit.fx?.heals?.length||!edit.auto||!edit.p?.adaptive||edit.p.name!=='Auto grade'||edit.lut)return true
  if((edit.p.autoStyle||'balanced')!==(taste.autoStyle||'balanced'))return true
  const control=initial();control.Angle=autoAngle(V)
  return Object.keys(defaults).some(k=>edit.a[k]!==edit.p.start.values[k])||
@@ -42,7 +42,7 @@ function applySession(file){
  enableAuto(edit.auto);choose(selected)
  Object.assign(adj,edit.a);fx=structuredClone(edit.fx);activeLut=edit.lut
  $('interpreted').textContent=edit.caption;syncFx();sliders()
- if(!selected.adaptive)list(selected.count?true:selected.strength?2:false)
+ if(!selected.adaptive)list(selected.count?true:false)
 }
 function baseline(k){
  return current.adaptive&&k in current.start.values?current.start.values[k]:k==='Intensity'?(current.strength||(current.count?100:85)):defaults[k]??(k==='Mix'?100:0)
@@ -67,7 +67,7 @@ function switchPanel(id){
 }
 function revealInspector(){if(!document.body.classList.contains('phoneMode'))switchPanel('develop')}
 for(let b of $('panels').children)b.onclick=()=>switchPanel(b.dataset.panel)
-$('mobileAuto').onclick=()=>{remember();returnToAuto();notify('Auto grade applied.')}
+$('mobileAuto').onclick=()=>{remember();returnToAuto();document.dispatchEvent(new Event('showGrades'))}
 $('toast').setAttribute('role','status')
 let lastFrame
 function updateHistogram(image){

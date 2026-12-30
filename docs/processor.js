@@ -1,4 +1,4 @@
-importScripts('network.js?v=13','vision.js?v=13','pro.js?v=13','studio.js?v=13','smart.js?v=13','adaptive.js?v=13','engine.js?v=13','color.js?v=13')
+importScripts('network.js?v=14','vision.js?v=14','pro.js?v=14','studio.js?v=14','smart.js?v=14','adaptive.js?v=14','engine.js?v=14','color.js?v=14','local.js?v=14')
 let proxy,job=0,batchValues,scopeThumb
 const channel=new MessageChannel()
 channel.port1.onmessage=e=>{if(e.data===job&&step)step()}
@@ -67,7 +67,7 @@ self.onmessage=async({data:m})=>{
    mini=m.thumb
    const grade=optimize(createGrade(mini,stats),tiny,m.style)
    const img=finish(mini,grade,grade.start.values)
-   postMessage({type:m.type,token:m.token,grade,img},[img.data.buffer])
+   postMessage({type:m.type,token:m.token,grade,options:interpretations(grade,tiny),img},[img.data.buffer])
    return
   }
   if(m.type==='regions'){
@@ -78,7 +78,7 @@ self.onmessage=async({data:m})=>{
     automatic=true;fx=initial();activeLut=null
     grade=optimize(createGrade(m.thumb,m.stats),tiny)
    }
-   postMessage({type:'regions',token:m.token,vision:detected,grade});return
+   postMessage({type:'regions',token:m.token,vision:detected,grade,options:grade?interpretations(grade,tiny):null});return
   }
   if(m.type==='maps'){
    vision=m.vision;job++;step=null
@@ -88,11 +88,6 @@ self.onmessage=async({data:m})=>{
    if(m.recipe){current=m.recipe.p;fx=m.recipe.fx;batchValues=m.recipe.settings;activeLut=m.recipe.activeLut;automatic=m.recipe.automatic}
    let out=finish(m.img,current,batchValues,m.offset,m.height)
    sendImage('batchPart',m.token,out);return
-  }
-  if(m.type==='rerank'){
-   fx=initial();automatic=true;activeLut=null
-   ;({stats,vision,refBase,tiny,custom,taste}=m)
-   postMessage({type:'rank',token:m.token,looks:rank(tiny).slice(0,6)});return
   }
   if(m.type==='fitPair'){
    const saved=taste
@@ -112,8 +107,8 @@ self.onmessage=async({data:m})=>{
     sendImage('blind',m.token,finish(m.im,grade,grade.start.values));return
    }
    if(m.token===-1)current=grade
-   postMessage({type:m.type,token:m.token,stats,vision,refBase,grade})
-   if(m.auto&&m.token>0)postMessage({type:'rank',token:m.token,looks:rank(tiny).slice(0,6)})
+   const options=grade&&m.token>0?interpretations(grade,tiny):null
+   postMessage({type:m.type,token:m.token,stats,vision,refBase,grade,options})
    return
   }
   if(m.type==='source'){
@@ -128,6 +123,7 @@ self.onmessage=async({data:m})=>{
   if(m.type==='cancel'){job++;step=null;return}
   if(m.p)current=m.p
   if('lut' in m)activeLut=m.lut
+  if(m.fx?.heals===null)m.fx.heals=fx.heals
   fx=m.fx;automatic=m.auto
   if(m.type==='export'){
    job++;step=null

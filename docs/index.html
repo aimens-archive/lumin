@@ -1,8 +1,9 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="apple-touch-icon" href="touch.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Lumin"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#151618"><title>Lumin — Film Color Studio</title>
-<meta name="description" content="Color grade a photo in your browser. Get an automatic edit, match a reference photo or fine-tune the light and color yourself.">
+<meta name="description" content="Get five edits fitted to your photo, explore film looks, match a reference, add light, paint masks and remove distractions in your browser.">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="phone.css?v=13"><link rel="stylesheet" href="lab.css?v=13"><link rel="stylesheet" href="focus.css?v=13">
+<link rel="stylesheet" href="editor.css?v=14"><link rel="stylesheet" href="phone.css?v=14"><link rel="stylesheet" href="lab.css?v=14"><link rel="stylesheet" href="focus.css?v=14">
+<link rel="stylesheet" href="studio14.css?v=14">
 <body>
 <header>
  <div class="brand flex"><div class=logo><i></i><i></i><i></i></div>Lumin</div>
@@ -31,13 +32,14 @@
 </div>
 <div class="row tools">
  <div class=flex><button id=compare class=plain data-i=split>Compare</button>
+ <button id=openTools data-i=mask>Tools</button>
  <button id=grid data-i=grid class=plain title="Toggle grid" aria-label="Grid"></button></div>
  <button id=sceneChip aria-label="About this edit"></button><div id=zoomTools class=flex><button id=zoomOut aria-label="Zoom out" class=plain data-i=minus></button><button class=plain id=zoomFit title="Fit photo">Fit</button><button id=zoomIn class=plain aria-label="Zoom in" data-i=plus></button></div>
  <div class=flex><button id=mobileLab class=plain data-i=color>Lab</button><button id=mobileAuto class=plain data-i=spark>Auto</button>
  <button id=expand class=plain aria-label="Full screen" title="Full screen" data-i=expand></button></div>
 </div>
-<div class="row tabs"><div class=flex><button id=smart class="tab active" data-i=spark>For you</button><button id=films class=tab>Film looks</button><button id=mine class=tab>My looks</button></div>
-<div class=flex><button id=learn aria-label="Match style" data-i=stack><span>Match style</span></button><button class="plain nav" id=prev data-i=prev aria-label="Previous looks"></button><button class="plain nav" id=next data-i=next aria-label="Next looks"></button></div></div>
+<div class="row tabs"><div class=flex><button id=smart class="tab active" data-i=spark>Auto picks</button><button id=films class=tab>Films</button><button id=mine class=tab>My looks</button></div>
+<div class=flex><button id=browseFilms data-i=grid hidden aria-label="Browse film library">Library</button><button id=learn aria-label="Match style" data-i=stack><span>Match style</span></button><button class="plain nav" id=prev data-i=prev aria-label="Previous looks"></button><button class="plain nav" id=next data-i=next aria-label="Next looks"></button></div></div>
 <div id=strip aria-label="Look previews"></div>
 </section>
 <aside aria-label="Editing tools">
@@ -89,4 +91,4 @@
 </aside></main>
 <input hidden type=file id=file multiple accept="image/*,.dng,.cr2,.cr3,.arw,.nef,.raf,.orf,.rw2,.pef,.srw,.nrw,.raw,.heic,.heif">
 <dialog id=modal><div class=row><h2 id=heading></h2><button class=plain onclick="modal.close()" aria-label=Close data-i=close></button></div><p id=info></p><form id=form><div id=fields></div><button class=primary id=submit></button></form></dialog><div hidden id=toast></div>
-<script src="network.js?v=13"></script><script src="vision.js?v=13"></script><script src="pro.js?v=13"></script><script src="studio.js?v=13"></script><script src="smart.js?v=13"></script><script src="adaptive.js?v=13"></script><script src="engine.js?v=13"></script><script src="color.js?v=13"></script><script src="gpu.js?v=13"></script><script src="speed.js?v=13"></script><script src="app.js?v=13"></script><script src="lab.js?v=13"></script><script src="sync.js?v=13"></script><script src="archive.js?v=13"></script><script src="experience.js?v=13"></script><script src="print.js?v=13"></script><script src="workspace.js?v=13"></script><script src="phone.js?v=13"></script></body></html>
+<script src="network.js?v=14"></script><script src="vision.js?v=14"></script><script src="pro.js?v=14"></script><script src="studio.js?v=14"></script><script src="smart.js?v=14"></script><script src="adaptive.js?v=14"></script><script src="engine.js?v=14"></script><script src="color.js?v=14"></script><script src="local.js?v=14"></script><script src="gpu.js?v=14"></script><script src="speed.js?v=14"></script><script src="app.js?v=14"></script><script src="films.js?v=14"></script><script src="lab.js?v=14"></script><script src="sync.js?v=14"></script><script src="archive.js?v=14"></script><script src="experience.js?v=14"></script><script src="print.js?v=14"></script><script src="workspace.js?v=14"></script><script src="phone.js?v=14"></script><script src="retouch.js?v=14"></script></body></html>

@@ -2,17 +2,29 @@
 
 [Open Lumin](https://aimens-archive.github.io/lumin/) and tap **Compare** to drag the divider across the sample. Open your own photo to get an edit fitted to its lighting, colors and subject. Lumin tries variations of the grade and checks the results for clipped highlights, crushed shadows and color shifts. Tap the scene name to inspect the automatic changes.
 
-On iPhone, open the link in Safari and use **Share → Add to Home Screen**. Under **Light**, **Color**, **Effects** or **Masks**, tap the expand icon beside the slider to keep your photo large while adjusting it. Press and hold + or − for small continuous changes. Undo reverses the whole gesture.
+On iPhone, open the link in Safari and use **Share → Add to Home Screen**. Under **Light**, **Color** or **Effects**, tap the expand icon beside the slider to keep your photo large while adjusting it. Press and hold + or − for small continuous changes. Undo reverses the whole gesture.
 
 ## Editing a photo
 
-- **Auto** fits the first grade to the photo. Tap the scene name to see what changed and which subjects Lumin detected. The first pass is available while detailed masks are still being computed.
+- **Auto picks** offers five edits for the photo. The first is the recommended grade. Swipe across the others to try different lighting, depth and color. Lumin compares three strengths for each alternative and rewards visible differences while checking for lost detail. Tap the scene name to see what changed.
+- **Films → Library** previews 96 looks on the current image. Search by name or mood and star favorites for this browser. The 80 film-inspired palettes are original interpretations. The other 16 looks include color studies and a neutral starting point.
 - **Auto style** previews three new searches on your photo. Subtle favors small corrections. Balanced is the default. Bold tests stronger color separation and directional light. Check **Use this style for future photos** to change the default.
 - **Light → Depth separation** adjusts the foreground and background in opposite directions. The estimate combines subject masks, detail and position. **Effects → Sharpen** and **Denoise** work on source pixels and protect edges.
 - In **Studio** or **More**, try “slightly lift shadows, cooler sky, warmer lights, keep skin natural, no grain”. Requests are parsed on the device. Use commas between changes and **Undo** to revert all of them in one step.
 - **Light → Relight** adjusts the light around a detected subject while keeping the background separate. Where the subject is uncertain, Lumin uses a soft central adjustment. Review the result with Compare.
 - Open multiple photos and choose **Grade all**. Individual edits take priority unless you uncheck **Keep individual edits**. Album consistency pulls similar scenes toward their group’s median brightness, contrast and color. Night shots and high-key scenes stay in separate groups. Choose Off for independent results or enable sharing the current look across the set. The ZIP contains JPEGs up to 3072 px on the long edge.
 - **Export** offers 16-bit Display P3 PNG when the browser exposes a wide-color canvas. Lumin uses an sRGB preview and retains extra source colors at clipped channels when the decoder exposes them. Web exports are SDR. Exporting to a 16-bit file cannot restore detail lost in an 8-bit original.
+
+## Editing part of a photo
+
+Open **Tools** below the photo. On a phone, pinch to zoom or select **Pan**. Hold the eye to see the original. Tap **Done** to keep an adjustment or the back arrow to discard it.
+
+- **Selective** targets colors near a point. Drag the pin and adjust Size and Color range. Tap Mask to see the selection in red.
+- **Add light** places a colored light on the image. Change its strength, color, size, feather, shape and angle. Repeat to add more lights.
+- **Radial** makes an ellipse. **Linear** fades from the first handle to the second. **Brush** can start with a tap on an object using Smart pick. **AI masks** starts from a region such as sky, skin or foliage. Use the two brushes to include or exclude areas.
+- **AI erase** works best on small distractions. Tap with Smart pick or brush in the selection. The scene model finds connected objects when available. If it cannot isolate a small object, the tool selects neighboring colors instead. Tap Erase and compare Texture, Smooth and Patch before keeping a result. Fills come from surrounding pixels. Check edges, shadows and reflections, especially on large or detailed objects.
+- **Layers** lets you adjust, duplicate, reorder, hide or remove up to 12 lights and masks. Repairs can be hidden or removed. Each repair is made from the image as it appeared after earlier repairs.
+- Save a project to return to these edits. They stay with that image when you switch grades. Batch look matching skips local layers on other photos. A global LUT contains no spatial adjustments.
 
 ## Personal edits
 

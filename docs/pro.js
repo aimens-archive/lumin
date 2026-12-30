@@ -138,6 +138,7 @@ function displayPixels(out){
  const view=new ImageData(out.width,out.height);view.data.set(out.data);return view
 }
 function finish(im,p,a=adj,offset=0,total=im.height,globalOnly=false,highPrecision=false){
+ if(!globalOnly&&fx.heals?.length)im=repairedInput(im,fx.heals,offset,total)
  const input=im.float
  if(highPrecision||labEnabled(fx.lab))im.float=true
  let result
@@ -145,6 +146,7 @@ function finish(im,p,a=adj,offset=0,total=im.height,globalOnly=false,highPrecisi
  finally{im.float=input}
  processLab(result,fx.lab)
  if(!globalOnly&&fx.lab?.stock&&fx.lab.amount)filmTexture(result,fx.lab.stock,fx.lab.amount,offset)
+ if(!globalOnly&&fx.layers?.length)applyLayers(result,fx.layers,vision,offset,total,fx.movingLayer)
  return highPrecision?result:displayPixels(result)
 }
 // Fit supervised example targets by minimizing robust pixel error against

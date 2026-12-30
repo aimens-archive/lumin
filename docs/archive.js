@@ -63,7 +63,7 @@ async function restoreProject(id){
  }
  choose(edit.p);Object.assign(adj,edit.a);syncFx();sliders()
  $('interpreted').textContent=edit.caption||''
- list(edit.p.count?true:edit.p.strength?2:false)
+ list(edit.p.count?true:edit.p.adaptive?2:false)
  notify('Project opened.')
 }
 async function projectList(){

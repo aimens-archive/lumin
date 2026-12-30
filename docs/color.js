@@ -240,27 +240,82 @@ function optimize(p,im,style=taste?.autoStyle){
 function limitSetting(key,n){
  return clamp(Math.round(n),['Intensity','Fade','Grain','Vignette'].includes(key)?0:-100,100)
 }
-// Two independent interpretations retain the photo's fitted tone curve,
-// light maps, local hue measurements and learned corrections.
+// Fit four different treatments of the measured scene. Only adaptive recipes
+// enter the Auto strip. Evaluate the actual pixels for clipping and separation.
 function interpretations(p,im){
- const low=p.dark,soft=p.flat,skin=vision.portrait,sat=p.mono
- const [,,sky,,water,lights]=vision.counts
- const ambient=unit(2*sky+water),night=unit(5*lights+p.night),back=vision.dim||0
- const direction=clamp(stats.warm/32,-1,1)
- const palette=(2+4*ambient+6*night)*sat*(skin?.5:1)
- const directions=[
-  ['Film depth',{Contrast:9+6*soft-4*back,Blacks:-8+5*low,Shadows:-7+11*low+9*back,Highlights:-7-10*night,
-      Warmth:(skin?4:6-4*direction)*sat,Vibrance:10*sat,Clarity:skin?3:7+6*ambient,Vignette:12+8*night},1],
-  ['Soft light',{Exposure:Math.round(6*(1-p.keyLight)),Contrast:-8+3*soft,Shadows:8+8*low,Highlights:-9-8*ambient,
-      Warmth:(skin?3:-3-3*direction)*sat,Saturation:-8*sat,Fade:8+6*low,Clarity:-8},0]
+ const portrait=vision.portrait,low=p.dark,flat=p.flat,mono=p.mono,dim=vision.dim||0
+ const [,,sky,green,water,lamps]=vision.counts
+ const open=unit(2*sky+water+green),night=unit(6*lamps+p.night),warm=clamp(stats.warm/38,-1,1)
+ const focus=portrait||vision.focus,base=p.start.values
+ const initialGrade=finish(im,p,base),before=quality(initialGrade,im)
+ const muted=unit((69-before.color)/52),dynamic=unit((68-before.sd)/37)
+ const mood=portrait?'Sculpted light':night>.5?'Night depth':open>.45?'Deep vista':'Rich contrast'
+ const plans=[
+  [mood,'depth',{Contrast:8+dynamic*13,Shadows:12*low-8+9*dim,Blacks:-7+6*low,
+    Highlights:-7-12*night,Clarity:portrait?3:8+6*open,Vignette:10+8*night},.18+.19*dim,6+7*night],
+  [portrait?'Face light':dim||low>.48?'Open shadows':'Luminous','lift',
+   {Exposure:6+6*low-5*p.keyLight,Shadows:12+14*low,Highlights:-16-8*p.keyLight,
+    Whites:3-6*p.keyLight,Vibrance:5*mono},focus?.24:.025,2],
+  [mono<.15?'Soft silver':warm>.32?'Cool air':'Warm glow','soft',
+   {Exposure:4-4*p.keyLight,Contrast:-12-5*flat,Shadows:8+5*low,Highlights:-9-9*open,
+    Warmth:(warm>.32?-13:12)*mono,Saturation:-11*mono,Fade:11+6*night,Clarity:-9},.02,3],
+  [mono<.15?'Fine detail':open>.4?'Clear color':night>.5?'City color':'Color pop','color',
+   {Warmth:-7*warm*mono,Vibrance:(16+26*muted)*mono,Saturation:6*mono,Clarity:portrait?5:15,
+    Contrast:5+7*flat,Blacks:-5,Fade:0},.08+dim*.06,6+5*open],
+  [portrait?'Quiet tones':night>.4?'Blue hour':'Cool shade','shade',
+   {Warmth:-14*mono,Exposure:-4+4*low,Shadows:3+10*low,Highlights:-13,
+    Saturation:-13*mono,Contrast:6,Fade:6,Vignette:9},.14,-4]
  ]
- return directions.map(([name,change,tint])=>{
-  let start={values:{...p.start.values,Intensity:100},total:p.start.total}
-  for(let k in change)start.values[k]=limitSetting(k,start.values[k]+change[k])
-  const look={...p,name,strategy:tint?'Directional light':'Soft highlights',localWeight:tint?.97:.42,
-    tint:tint?palette:p.tint*.4,separation:tint?.22+.25*back:.08,
-    keyFill:tint?p.keyFill+.13*back:p.keyFill*.65,start,blendBase:{...start.values}}
-  look.result=analyze(finish(im,look,start.values));look.pal=look.result.pal
-  return look
- })
+ const rows=[]
+ const candidateStrength=mix2(.72,1,unit(base.Intensity/100))
+ const [,,q25,q50,q75]=p.qs
+ const scaled=(n,a,b)=>smooth((n-a)/Math.max(1,b-a))
+ const sourceWidth=Math.max(32,q75-q25)
+ for(const [name,direction,params,depth,hue] of plans){
+  const key=direction==='lift'?1:direction==='shade'?-1:0
+  // Bend around this photo's own median, with monotone bounded slopes.
+  const bend=(direction==='depth'?6:direction==='soft'?-5:direction==='color'?3:0)*p.signal
+  const tone=p.tone.map((y,i)=>{
+   const v=i/255
+   return mix2(i,y,candidateStrength)+4*v*(1-v)*p.signal*(bend*(2*scaled(i,q50-sourceWidth*.55,q50+sourceWidth*.55)-1)+key*5)
+  })
+  for(let i=1;i<256;i++)tone[i]=Math.min(255,Math.max(tone[i-1],tone[i]))
+  const look={...p,name,direction,strategy:name,tone,
+    localWeight:direction==='soft'?.25:.92,tint:hue*mono*(portrait?.48:1),
+    keyFill:p.keyFill+(direction==='lift'?.31:.07)*(focus?1:.42),separation:depth,
+    gains:p.gains.map((g,i)=>g+(direction==='color'?mono*(.06+.095*Math.cos((i-7)*Math.PI/6)*open):0))}
+  let winner
+  for(const amount of [.66,1,1.27]){
+   const values={...base,Intensity:100}
+   for(const k in params)values[k]=limitSetting(k,base[k]+amount*params[k])
+   look.blendBase=values
+   const image=finish(im,look,values),q=quality(image,initialGrade)
+   const score=.95*(q.merit-before.merit)+.045*Math.min(11,q.change)
+    -.19*Math.abs(amount-1)-Math.max(0,q.clip-before.clip)*32-Math.max(0,q.crush-before.crush)*36
+    -Math.max(0,q.shift-6)*(portrait?.1:.02)-.055*Math.max(0,q.change-16)
+    +.018*Math.max(-5,Math.min(5,q.separation-before.separation))
+   if(!winner||score>winner.score)winner={score,values,image}
+  }
+  look.start={values:winner.values,total:p.start.total}
+  look.blendBase={...winner.values}
+  look.result=analyze(winner.image);look.pal=look.result.pal
+  rows.push({...winner,look})
+ }
+ const chosen=[],frames=[initialGrade]
+ // Prefer variety among safe candidates, even for a nearly monochrome source.
+ while(chosen.length<4){
+  let best,index,value=-Infinity
+  for(const [i,row] of rows.entries()){
+   let distance=Infinity
+   for(const frame of frames){
+    let diff=0
+    for(let j=0;j<frame.data.length;j+=16)for(let c=0;c<3;c++)diff+=Math.abs(row.image.data[j+c]-frame.data[j+c])
+    distance=Math.min(distance,diff*16/(3*frame.data.length))
+   }
+   const score=row.score+.065*Math.min(13,distance)
+   if(score>value){best=row;index=i;value=score}
+  }
+  chosen.push(best.look);frames.push(best.image);rows.splice(index,1)
+ }
+ return chosen
 }

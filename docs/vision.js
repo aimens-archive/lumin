@@ -154,6 +154,7 @@ function inspectPhoto(im,s,person,faces=[]){
  const objects=summarizeObjects(detected,n)
  const V=computeScene({portrait,objects,semantic:!!labels,depth:box(depth,w,h,radius),maps:maps.map(v=>box(v,w,h,1)),Y,hot,glow,soft:box(Y,w,h,2),w,h,counts,angle,tag,tip,faces:faces.length,neural:!!person||!!labels,net:inferPhoto(im)},s)
  V.lighting=lightProfile(im)
+ V.rgb=im.data;V.labels=labels
  V.areas=regionalProfile(im,V)
  return V
 }

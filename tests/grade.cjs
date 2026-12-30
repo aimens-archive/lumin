@@ -31,6 +31,9 @@ function exercise(){
   let p=optimize(createGrade(im,stats),im)
   settings.push(JSON.stringify(p.base))
   let looks=[p,...interpretations(p,im)]
+  assert.equal(looks.length,5)
+  assert.ok(looks.every(x=>x.adaptive))
+  assert.equal(new Set(looks.map(x=>x.name)).size,5)
   let test=finish(im,p,p.start.values)
   console.log(name,stats.mid,'to',p.result.mid,stats.hi-stats.lo,'to',p.result.hi-p.result.lo)
   if(name==='dim')assert.ok(p.result.mid>stats.mid)

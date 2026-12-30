@@ -1,27 +1,15 @@
 let painter=null,analyzer=null,frameSerial=0,inFlight=false,dirty=false,oldLook,oldLut,quickImage=null,slowTimer
-let exportTask=null,exportId=0,readyRank=null
+let exportTask=null,exportId=0,patchesSent=''
 const pending=new Map()
 function getAnalyzer(){
  if(analyzer)return analyzer
- analyzer=new Worker('processor.js?v=13')
+ analyzer=new Worker('processor.js?v=14')
  analyzer.onmessage=({data:m})=>{
-  if(m.type==='rank'){
-   if(m.token===sequence&&readyRank===sequence&&picks[0]?.adaptive&&!batching){
-    if(recentAnalysis.has(editingFile))recentAnalysis.get(editingFile).ranked=m.looks
-    picks=[...picks.filter(p=>p.adaptive),...m.looks]
-    if(personal===2)list(2,m.looks)
-   }
-   return
-  }
   let cb=pending.get(m.token)
   if(cb){pending.delete(m.token);m.type==='error'?cb.reject(Error(m.reason)):cb.resolve(m)}
  }
  analyzer.onerror=()=>{for(let cb of pending.values())cb.reject(Error('Analysis worker unavailable'));pending.clear();analyzer?.terminate();analyzer=null}
  return analyzer
-}
-function requestRanking(token,thumb,test){
- try{getAnalyzer().postMessage({type:'rerank',token,thumb,tiny:test,stats,vision,refBase,custom,taste})}
- catch{const looks=rank(test).slice(0,6);picks.push(...looks);if(personal===2)list(2,looks)}
 }
 function compute(data){
  return new Promise((resolve,reject)=>{
@@ -38,7 +26,7 @@ function dropDetector(){
 async function detectFaces(im,id){
  if(typeof OffscreenCanvas!=='undefined')try{
   if(!detector){
-   detector=new Worker('processor.js?v=13')
+   detector=new Worker('processor.js?v=14')
    detector.onerror=dropDetector
    detector.onmessage=({data})=>detections.get(data.token)?.(data.faces)
   }
@@ -65,8 +53,8 @@ async function refineRegions(token,thumb,sceneStats){
  try{
   const [person,faces]=await Promise.all([personMap(thumb),detectFaces(thumb,token)])
   if(token!==sequence||(!person&&!faces.length&&!faces.segments))return
-  const shouldFit=()=>automatic&&!historyList.length&&!future.length&&current===picks[0]&&current?.adaptive&&!sessionEdits.has(editingFile)
-  const {vision:updated,grade}=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces,tiny,lessons,taste,auto:shouldFit()})
+  const shouldFit=()=>!document.body.classList.contains('placing')&&automatic&&!historyList.length&&!future.length&&current===picks[0]&&current?.adaptive&&!sessionEdits.has(editingFile)
+  const {vision:updated,grade,options}=await compute({type:'regions',token,thumb,stats:sceneStats,person,faces,tiny,lessons,taste,auto:shouldFit()})
    .catch(()=>({vision:inspectPhoto(thumb,sceneStats,person,faces)}))
   // Never change maps across strips of the same export.
   while(token===sequence&&(busy||batching||tracking.size))await new Promise(r=>setTimeout(r,100))
@@ -74,15 +62,15 @@ async function refineRegions(token,thumb,sceneStats){
   const mask=$('mapPreview').value,defaultAngle=autoAngle(vision)
   vision=updated
   if(recentAnalysis.has(editingFile)){const cached=recentAnalysis.get(editingFile);cached.vision=vision;cached.complete=true}
-  if(automatic&&!historyList.length&&fx.Angle===defaultAngle&&!sessionEdits.has(editingFile))fx.Angle=autoAngle(vision)
+  if(!document.body.classList.contains('placing')&&automatic&&!historyList.length&&fx.Angle===defaultAngle&&!sessionEdits.has(editingFile))fx.Angle=autoAngle(vision)
   if(grade&&shouldFit()){
-   const extra=picks.filter(p=>!p.adaptive)
-   picks=[grade,...interpretations(grade,tiny),...extra]
-   if(recentAnalysis.has(editingFile))recentAnalysis.get(editingFile).grade=grade
+   picks=[grade,...options]
+   if(recentAnalysis.has(editingFile))Object.assign(recentAnalysis.get(editingFile),{grade,options})
    if(personal===2)list(2)
    choose(grade)
   }
   setScene();syncFx()
+  document.dispatchEvent(new Event('sceneReady'))
   if(mask){$('mapPreview').value=mask;$('mapPreview').onchange()}
   delete quickImage.regionData;delete quickImage.areas
   if(painter)painter.postMessage({type:'maps',vision})
@@ -145,7 +133,7 @@ function stopPainter(){
  displayLive(false)
  liveGPU?.release()
  if(painter){painter.onmessage=painter.onerror=null;painter.terminate()}
- painter=null;oldLook=oldLut=null
+ painter=null;oldLook=oldLut=null;patchesSent=''
  inFlight=dirty=refining=scopeBusy=false
  if(exportTask){exportTask.fallback();exportTask=null}
 }
@@ -156,7 +144,7 @@ function startPainter(img){
  quickImage.cacheable=true
  initLiveGPU()
  try{
-  painter=new Worker('processor.js?v=13')
+  painter=new Worker('processor.js?v=14')
   painter.onerror=()=>{stopPainter();render()}
   painter.onmessage=({data:m})=>{
    if(m.type==='error'){stopPainter();render();return}
@@ -188,6 +176,9 @@ function startPainter(img){
 }
 function settings(){
  let data={fx,a:adj,auto:automatic}
+ const patchKey=(fx.heals||[]).map(item=>item.id+!!item.disabled).join()
+ if(patchKey&&patchKey===patchesSent)data.fx={...fx,heals:null}
+ patchesSent=patchKey
  if(oldLook!==current){data.p=current;oldLook=current}
  if(oldLut!==activeLut){data.lut=activeLut;oldLut=activeLut}
  return data
@@ -220,7 +211,8 @@ function refine(){
 function interactiveFrame(){
  if(liveGPU){
   try{
-   if(liveGPU.draw(preview,vision,current,adj)){
+   const frame=fx.heals?.length?repairedInput(preview,fx.heals):preview
+   if(liveGPU.draw(frame,vision,current,adj)){
     displayLive(true)
     // The histogram can run at a lower rate without reading the canvas back.
     if(painter&&!scopeBusy&&!$('develop').hidden&&!document.body.classList.contains('phoneMode')

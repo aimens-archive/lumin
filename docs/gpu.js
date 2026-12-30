@@ -12,6 +12,9 @@ precision highp int;
 precision highp sampler2D;
 precision highp sampler3D;
 uniform sampler2D source, layers, scene, masks0, masks1, masks2, tables, depthField;
+uniform sampler2D fieldA, fieldB, fieldC;
+uniform int layerCount;
+uniform vec4 layerTone[12], layerTint[12];
 uniform vec3 detailControls;
 uniform sampler3D cube;
 uniform vec2 resolution, turn;
@@ -223,6 +226,18 @@ void main(){
  }
  if(floatLab)outColor=labColor(outColor);
  if(finishers.z>0.)outColor+=grain(point,luma(outColor))*finishers.z;
+ if(layerCount>0){
+  vec4 field=texture(fieldA,uv);
+  for(int i=0;i<12;i++){
+   if(i>=layerCount)break;
+   if(i==4)field=texture(fieldB,uv);
+   if(i==8)field=texture(fieldC,uv);
+   vec4 tone=layerTone[i],tint=layerTint[i];
+   vec3 mid=vec3(luma(outColor));
+   vec3 adjusted=(mix(mid,outColor,tone.z)*tone.x-128.)*tone.y+128.+vec3(tone.w,0.,-tone.w);
+   outColor=clamp(mix(outColor,adjusted+(255.-adjusted)*tint.rgb,field[i%4]*tint.w),0.,255.);
+  }
+ }
  pixel=vec4(outColor/255.,src.a);
 }`
 
@@ -263,7 +278,7 @@ function createLivePreview(canvas){
   gl.useProgram(program)
   for(const shader of shaders)gl.deleteShader(shader)
   gl.disable(gl.DITHER)
-  const names=['source','layers','scene','masks0','masks1','masks2','tables','cube','depthField']
+  const names=['source','layers','scene','masks0','masks1','masks2','tables','cube','depthField','fieldA','fieldB','fieldC']
   names.forEach((name,i)=>{
    const target=name==='cube'?gl.TEXTURE_3D:shape
    bind(i)
@@ -274,6 +289,7 @@ function createLivePreview(canvas){
    for(const param of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(target,param,gl.CLAMP_TO_EDGE)
    if(target!==shape)gl.texParameteri(target,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE)
    gl.uniform1i(loc(name),i)
+   if(i>=9)gl.texImage2D(shape,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
   })
   bind(1)
   gl.texImage2D(shape,0,gl.RGBA16F,1,1,0,gl.RGBA,gl.FLOAT,null)
@@ -366,6 +382,34 @@ function createLivePreview(canvas){
   bind(6)
   gl.texSubImage2D(shape,0,0,0,256,newCurves?3:2,gl.RGBA,gl.FLOAT,table)
  }
+ // Pack four independent fields in each texture. A tone or light slider
+ // only updates uniforms. Moving a pin only uploads its group of four.
+ const uploaded=[]
+ function uploadLayers(V){
+  const edits=(fx.layers||[]).slice(0,12).filter(l=>!l.disabled)
+  gl.uniform1i(loc('layerCount'),edits.length)
+  if(!edits.length){uploaded.length=0;return}
+  const tones=[],tints=[]
+  for(const edit of edits){
+   const {tone,tint}=layerParameters(edit)
+   tones.push(...tone);tints.push(...tint)
+  }
+  gl.uniform4fv(loc('layerTone[0]'),tones)
+  gl.uniform4fv(loc('layerTint[0]'),tints)
+  for(let i=0;i<edits.length;i+=4){
+   const group=edits.slice(i,i+4),edge=group.some(l=>l.id===fx.movingLayer)?384:1024
+   const fields=group.map(l=>layerMask(l,V,edge))
+   if(fields.every((m,j)=>uploaded[i+j]===m))continue
+   const {w,h}=fields[0],pixels=new Uint8Array(w*h*4)
+   fields.forEach(({d},j)=>{
+    for(let k=0;k<d.length;k++)pixels[4*k+j]=d[k]
+   })
+   bind(9+i/4)
+   gl.texImage2D(shape,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+   for(let j=0;j<4;j++)uploaded[i+j]=fields[j]
+  }
+  uploaded.length=edits.length
+ }
  function draw(im,v,p,adjustments){
   if(gl.isContextLost()||(!ready&&!prepare()))return false
   const changed=upload(im,v,p)
@@ -409,12 +453,14 @@ function createLivePreview(canvas){
   }else vec('stock',0,0,0,0)
   const texture=film?l.amount*.01*(l.stock===4?18:l.stock===2?13:8):0
   vec('finishers',a.Vignette*.03,a.Grain*.74,texture,0)
+  uploadLayers(v)
   updateTables(p,a,l)
   gl.drawArrays(gl.TRIANGLES,0,3)
   if(changed&&gl.getError()!==gl.NO_ERROR)throw Error('Preview texture unavailable')
   return true
  }
  function release(){
+  uploaded.length=0
   photo=analysis=recipeLayers=lut=null
  }
  return {draw,release}

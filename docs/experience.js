@@ -31,7 +31,7 @@ function recordExport(){
  if(!editingFile||countedExports.has(editingFile)||localStorage.luminCount!=='yes')return
  const options=initial()
  options.Angle=autoAngle(vision)
- const untouched=automatic&&current.adaptive&&current.name==='Auto grade'&&!activeLut&&
+ const untouched=!fx.heals?.length&&automatic&&current.adaptive&&current.name==='Auto grade'&&!activeLut&&
   Object.keys(defaults).every(k=>adj[k]===current.start.values[k])&&JSON.stringify(options)===JSON.stringify(fx)
  localStorage.luminResults=JSON.stringify([...autoResults(),!!untouched].slice(-100))
  countedExports.add(editingFile)
@@ -206,7 +206,7 @@ function wireLearning(){
 function autoStyleDialog(){
  if(!current.adaptive||!mini||batching)return
  const image=sequence,choices=[['subtle','Subtle'],['balanced','Balanced'],['bold','Bold']]
- const previews=new Map()
+ const previews=new Map(),optionsByStyle=new Map()
  let selected=current.autoStyle||'balanced'
  dialog('Auto style','Each style adapts to this photo. Applying one replaces your current edit. You can undo it.',
   '<div id=styleCards></div><label class=checkline><input type=checkbox id=keepStyle> Use this style for future photos</label><p id=styleDetail role=status></p>',
@@ -219,8 +219,8 @@ function autoStyleDialog(){
     taste=updated;recentAnalysis.clear()
    }
    remember()
-   enableAuto(true);fx=initial();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent=''
-   picks=[grade,...interpretations(grade,tiny),...picks.filter(p=>!p.adaptive)]
+   enableAuto(true);fx=resetGradeFx();fx.Angle=autoAngle(vision);activeLut=null;syncFx();$('interpreted').textContent=''
+   picks=[grade,...optionsByStyle.get(selected)]
    list(2);choose(grade)
    if($('keepStyle').checked)notify('Auto will use this style on new photos.')
   })
@@ -238,9 +238,9 @@ function autoStyleDialog(){
   btn.dataset.key=style;btn.disabled=true
   const c=document.createElement('canvas');btn.prepend(c)
   compute({type:'stylePreview',token:--reviewJob,style,stats,vision,thumb:mini,tiny,lessons,taste,refBase})
-   .then(({img,grade})=>{
+   .then(({img,grade,options})=>{
     if(!host.isConnected||image!==sequence)return
-    paint(c,img);previews.set(style,grade);btn.disabled=false;select(selected)
+    paint(c,img);previews.set(style,grade);optionsByStyle.set(style,options);btn.disabled=false;select(selected)
    }).catch(()=>{if(host.isConnected)$('styleDetail').textContent='Preview unavailable. Close and try again.'})
  }
  select(selected)

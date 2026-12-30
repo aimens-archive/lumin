@@ -5,7 +5,7 @@ const names={
  Looks:'M3 5h18v14H3zM8 5v14M16 5v14M3 10h5m8 4h5',
  Light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
  Color:'M17 8a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 15a5 5 0 1 1-10 0 5 5 0 1 1 10 0M22 15a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
- Effects:icons.spark,Masks:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 3v18M12 8l4-4M12 13l7-7M12 18l9-9M15 20l6-6',
+ Tools:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Effects:icons.spark,
  More:'M5 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8M12 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8M19 10.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 1 1 0-2.8'
 }
 const groups={Light:['Exposure','Relight','Separation','Contrast','Highlights','Shadows','Whites','Blacks','Intensity'],Color:['Warmth','Tint','Vibrance','Saturation','Intensity'],Effects:['Clarity','Sharpen','Fade','Grain','Bloom','Halation','Diffusion','Denoise','Lens','Vignette'],Masks:['z8','z0','z1','z7','z2','z3','z4','z5','z6'],Frame:['Angle'],LUT:['Mix']}
@@ -51,7 +51,7 @@ function openTab(name){
  if(!mobile)return
  release();clearMask();active=name;dock.dataset.mode=name
  $('phoneLooks').hidden=name!=='Looks';$('phoneMore').hidden=name!=='More';$('phoneSliders').hidden=!groups[name]
- for(let b of $('phoneNav').children)b.setAttribute('aria-pressed',String(b.dataset.section===(['Frame','LUT'].includes(name)?'More':name)))
+ for(let b of $('phoneNav').children)b.setAttribute('aria-pressed',String(b.dataset.section===(name==='Masks'?'Tools':['Frame','LUT'].includes(name)?'More':name)))
  $('phoneLut').hidden=!activeLut
  $('lab').hidden=name!=='Lab'
  $('mobileLab').classList.toggle('on',name==='Lab')
@@ -79,8 +79,10 @@ function openTab(name){
 for(let [name,path] of Object.entries(names)){
  const b=document.createElement('button');b.dataset.section=name
  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name
- b.onclick=()=>openTab(name);$('phoneNav').append(b)
+ b.onclick=()=>name==='Tools'?$('openTools').click():openTab(name);$('phoneNav').append(b)
 }
+document.addEventListener('showGrades',()=>openTab('Looks'))
+document.addEventListener('showMasks',()=>openTab('Masks'))
 function nudge(dir,repeating=false){
  let el=controls.get(activeKey);if(!el)return
  if(!repeating)remember()

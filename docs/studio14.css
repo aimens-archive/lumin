@@ -1,0 +1,97 @@
+#openTools{background:#273123;color:var(--a);border-color:#414e34;gap:6px;padding-inline:10px}
+.phoneMode #openTools{display:none}
+#browseFilms{background:#273123;color:var(--a);border-color:#414e34}
+.phoneMode #browseFilms{font-size:13px;padding:0 8px;gap:5px;min-height:35px}
+#strip button.active span{color:var(--a)}
+#modal.library{width:min(815px,96vw);max-height:94dvh;padding:16px;overflow:auto}
+.library #info{margin:4px 0 12px}
+.library #submit{display:none}
+#filmSearch{display:block;border:1px solid #414348;border-radius:9px;background:#101114;font-size:16px;padding:10px 13px;width:100%}
+#filmGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(135px,40%),1fr));align-content:start;gap:12px;height:min(60dvh,680px);overflow:auto;overscroll-behavior:contain;padding:3px}
+.filmCell{min-width:0;position:relative;border-radius:9px}
+.filmCell button:first-child{display:block;width:100%;height:100%;padding:0 0 6px;overflow:hidden;background:#26272b;text-align:left;white-space:normal;border-radius:10px;font-size:13px}
+.filmCell button:first-child[aria-pressed=true]{color:var(--a);border-color:var(--a)}
+.filmCell span{display:block;padding:7px 10px 1px;line-height:1.22;min-height:39px}
+.filmCell canvas{display:block;width:100%;aspect-ratio:1.4;object-fit:cover}
+.filmCell .star{font-size:19px;position:absolute;right:3px;top:3px;padding:0;width:38px;background:#101114a8;color:#fffc;border:0;border-radius:50%}
+.filmCell .star[aria-pressed=true]{color:var(--a);background:#151811ec}
+#genres{padding:8px 0 12px}
+#localBar,#localPanel,#stage #localOverlay{display:none}
+.placing>header,.placing main>aside,.placing #phoneDock,.placing section>:not(#stage),.placing #guides,.placing #mapping{display:none!important}
+.placing #stage{padding:0;background:#090a0b}
+.placing #stage #localOverlay{display:block;z-index:2;object-fit:fill}
+.placing #viewport{cursor:crosshair!important;touch-action:none}
+.placing #localBar{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center;background:#191a1c;border-bottom:1px solid var(--b);padding:0 14px}
+#localBar strong{font-size:16px;letter-spacing:-.25px;white-space:nowrap}
+.barGroup,.layerRow{display:flex;align-items:center;gap:3px}
+.barGroup:last-child{justify-content:flex-end}
+.barGroup button:not(.primary),.layerRow button{border:none;background:transparent;min-height:44px;min-width:40px;padding:0 5px}
+.barGroup button:hover,.layerRow button:hover{background:#303235}
+.barGroup svg{width:21px;height:21px}
+#localDone{min-height:38px;padding:0 13px}
+.placing #localPanel{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;overflow:auto;padding:16px 10px calc(16px + env(safe-area-inset-bottom));background:#191a1c;gap:6px;border-left:1px solid var(--b);overscroll-behavior:contain}
+#localPanel>*{flex-shrink:0}
+#localPanel p,.toolHint{color:#bec1c7;margin:0;font-size:13px;text-align:center;line-height:1.32;padding:6px 8px}
+.toolTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.toolTiles button{border:1px solid #333539;border-radius:12px;background:#232427;color:#f4f4f5;flex-direction:column;padding:16px 0;gap:9px;font-size:13px;letter-spacing:-.1px}
+.toolTiles button:hover,.toolTiles button:focus-visible{background:#303330}
+.toolTiles svg{width:26px;height:26px;color:#c9fa8c;stroke-width:1.55}
+.toolTiles button:nth-child(n+4) svg{color:#d6d9e0}
+.toolTiles button:nth-child(n+7) svg{color:#a5cdec}
+.savedLayers{max-height:min(450px,48dvh);overflow:auto}
+.layerRow{border-bottom:1px solid #353639;min-height:48px}
+.layerRow .entry{flex:1;justify-content:flex-start}
+.layerRow [aria-pressed=true]{color:var(--a)}
+.layerRow [aria-pressed=false],.layerRow [aria-pressed=false]+button{opacity:.5}
+.moreTools{align-self:center;min-height:42px;margin:4px}
+.chipTrack{display:flex;flex-wrap:nowrap;gap:5px;overflow:auto;align-items:center;scrollbar-width:none;overscroll-behavior-x:contain}
+.chipTrack::-webkit-scrollbar{display:none}
+.chipTrack button{font-size:13px;flex:none;border:1px solid #34373d;background:#222327;padding:0 11px;min-height:40px;color:#d3d5db;border-radius:10px}
+.chipTrack button[aria-pressed=true]{background:#314126;color:var(--a);border-color:#566a41}
+#localPanel .chipTrack{flex-wrap:wrap;justify-content:center;margin:5px 0}
+#localPanel .localProperties button{border-color:transparent;background:transparent;font-weight:600}
+#localPanel .localProperties button[aria-pressed=true]{box-shadow:inset 0 -2px var(--a);border-radius:0}
+.controlLocal{display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;padding:0 5px}
+.controlLocal input[type=range]{height:45px;--fill:var(--a);min-width:70px;flex:1}
+.controlLocal input[type=range]::-webkit-slider-thumb{height:22px;width:22px}
+.controlLocal input[type=range]::-moz-range-thumb{height:22px;width:22px}
+.controlLocal output{min-width:65px;text-align:right;color:var(--a);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.controlLocal button{min-height:40px;min-width:40px;padding:0;background:transparent;border:none}
+.controlLocal button[data-color],.controlLocal input[type=color]{height:32px;width:32px;min-height:32px;min-width:28px;border-radius:50%;border:2px solid #252527;cursor:pointer}
+.controlLocal button[aria-pressed=true]{outline:2px solid white;outline-offset:0}
+.controlLocal input[type=color]{padding:0;border-radius:5px}
+.phoneMode.placing #localBar{height:54px;padding:0 9px 0 4px}
+.phoneMode.placing #localPanel{padding:6px 8px calc(9px + env(safe-area-inset-bottom));gap:2px;border:0;border-top:1px solid var(--b)}
+.phoneMode.placing #localPanel .chipTrack{flex-wrap:nowrap;justify-content:flex-start;margin:0 -8px;padding:0 10px}
+.phoneMode .toolTiles button{min-height:65px;padding:7px 0;gap:4px}
+.phoneMode .toolTiles{gap:5px}
+.phoneMode .toolTiles svg{width:24px;height:24px}
+.phoneMode .savedLayers{max-height:27dvh}
+.phoneMode .toolHint{font-size:12px;min-height:26px}
+@media(max-width:370px){
+ #localBar strong{font-size:14px}
+ .barGroup{gap:0}
+ .barGroup button:not(.primary){min-width:33px;padding:0 4px}
+ #localDone{min-height:36px;padding:0 9px;font-size:13px}
+ #modal.library{padding:12px}
+ #filmGrid{gap:8px}
+ .phoneMode #browseFilms{padding:0 6px;font-size:12px}
+ .phoneMode #browseFilms svg{display:none}
+}
+@media(max-height:670px){
+ .phoneMode.placing #localBar{height:46px}
+ .phoneMode .toolTiles button{min-height:56px;padding:4px}
+ .phoneMode .toolHint{padding:3px 0;min-height:22px}
+ .phoneMode #localPanel .chipTrack button{min-height:36px}
+ .controlLocal{min-height:42px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .phoneMode #localPanel .toolTiles button{font-size:12px}
+ .phoneMode.placing #localPanel{max-height:100%;padding-bottom:6px}
+ .phoneMode #localPanel .savedLayers{max-height:56dvh}
+ .phoneMode #localPanel .controlLocal{min-width:0;gap:3px}
+ .phoneMode #localPanel .controlLocal button[data-color]{min-width:21px}
+ .phoneMode #localPanel .controlLocal output{font-size:12px;min-width:53px}
+}
+@media(max-height:480px) and (orientation:portrait){.phoneMode.placing #localPanel{max-height:46dvh}}
+.phoneMode.placing #localPanel .fills{justify-content:center}

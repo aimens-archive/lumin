@@ -84,11 +84,11 @@ function p3Values(data,i,to){
 }
 // The editor works in sRGB. Preserve the original wide-gamut component
 // beyond a clipped sRGB channel, attenuated by deliberate desaturation.
-function mapDisplayP3(result,input,wide,amount){
+function mapDisplayP3(result,input,wide,amount,repaired=input){
  const out=[0,0,0],before=[0,0,0]
  for(let i=0;i<result.length;i+=4){
   p3Values(result,i,out)
-  if(wide&&amount&&(input[i]<1||input[i]>254||input[i+1]<1||input[i+1]>254||input[i+2]<1||input[i+2]>254)){
+  if(wide&&amount&&repaired[i]===input[i]&&repaired[i+1]===input[i+1]&&repaired[i+2]===input[i+2]&&(input[i]<1||input[i]>254||input[i+1]<1||input[i+1]>254||input[i+2]<1||input[i+2]>254)){
    p3Values(input,i,before)
    for(let k=0;k<3;k++){
     const delta=wide[i+k]-before[k]
@@ -133,7 +133,8 @@ async function print16(img,w,h,wide=false){
      gamut.drawImage(img,0,-start,w,h)
      original=gamut.getImageData(0,0,w,end-start,{colorSpace:'display-p3'}).data
     }
-    mapDisplayP3(result,part.data,original,keep)
+    const repaired=fx.heals?.length?repairedInput(part,fx.heals,start,h).data:part.data
+    mapDisplayP3(result,part.data,original,keep,repaired)
    }
    if(a){
     let rotated=new Float32Array(rows*w*4)
