@@ -1,0 +1,29 @@
+name: Windows desktop
+on:
+  workflow_dispatch:
+  push:
+    paths: ['windows/**','docs/**','.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build portable x64 app
+        run: ./windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumin-Windows
+          path: windows/out/
+          retention-days: 90
+      - name: Check offline editor on Windows
+        working-directory: windows/out
+        run: |
+          $app = Start-Process .\Lumin.exe -ArgumentList '--smoke' -PassThru
+          if (!$app.WaitForExit(95000)) { $app.Kill(); throw 'Startup timed out' }
+          if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }
+          if ($app.ExitCode -ne 0) { throw "Editor failed to start" }
