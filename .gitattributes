@@ -1,5 +1,6 @@
 docs/vendor/** linguist-vendored
 docs/network.js linguist-generated
+docs/weights.js linguist-generated
 *.wasm binary
 *.bin binary
 *.tflite binary

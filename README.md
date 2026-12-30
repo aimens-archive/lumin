@@ -4,6 +4,19 @@
 
 On iPhone, open the link in Safari and use **Share → Add to Home Screen**. Under **Light**, **Color** or **Effects**, tap the expand icon beside the slider to keep your photo large while adjusting it. Press and hold + or − for small continuous changes. Undo reverses the whole gesture.
 
+## Lumin Intelligence on the web
+
+Open a photo and tap **Enhance** beside Export. Lumin samples the original pixels, checks the subject and light, and previews four treatments. A green dot marks the suggestion. Natural can keep the source grade when the extra changes would hurt the result. Cinematic shapes shadow and highlight color, Professional balances tone and subject lighting, and Creative pushes color separation.
+
+- Use **Original** to compare. Tap the picture or **Detail** to inspect a patch before the grade when restoration or upscaling is active. Tap again to return.
+- **Restoration** can reduce noise, soften JPEG blocks and recover mildly blurred edges. Auto skips unnecessary processing. Faces and likely skin get a lighter touch.
+- **Keep original colors** skips the grade. The text box recognizes requests such as “make this look professionally photographed”, “clean up noise, keep colors” and “upscale to 4K”. These are local editing commands. Check the selected controls before applying.
+- **Output** offers the original size, AI 2× and 4K at 3840 pixels on the long edge. Images under 1600 pixels start with 2× suggested. The 4K option can shrink larger images. Small originals can use two learned passes followed by resizing. Missing detail is estimated and badly blurred faces or text may stay blurry.
+- Check any crop and leveling suggestions. The crop is optional. **Apply enhancement** replaces the grade, keeps your masks and repairs, and records one undo step. The original file stays intact. The shaded area outside a crop is excluded from export.
+- **Export** also offers upscaling independently. Check the dimensions before downloading. Large 2× exports can default to streamed 16-bit PNG. The browser and memory budget limit the available sizes. Restored wide-gamut exports go through sRGB. Batch JPEGs keep the 3072-pixel limit.
+
+Enhancement runs locally. Once the offline copy is ready, the browser can use the bundled models without a connection. The CPU workers process overlapping strips, with WebAssembly SIMD where available. The editor reuses the restored preview while you move sliders. See [model training and checks](training/EVALUATION.md#web-enhancement) for the scope of the tests.
+
 ## Editing a photo
 
 - **Auto picks** offers five edits for the photo. The first is the recommended grade. Swipe across the others to try different lighting, depth and color. Lumin compares three strengths for each alternative and rewards visible differences while checking for lost detail. Tap the scene name to see what changed.

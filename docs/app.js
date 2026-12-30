@@ -98,7 +98,7 @@ async function openPhoto(f,newQueue){
  if(newQueue){sessionEdits.clear();recentAnalysis.clear();queue=newQueue;fileIndex=0;updateQueue()}
  keepAnalysis(f,result)
  stats=result.stats;vision=result.vision;refBase=result.refBase;picks=[];fx=initial();if(automatic)fx.Angle=autoAngle(vision);activeLut=null;historyList=[];future=[];historyButtons();syncFx();setScene();$('interpreted').textContent=''
- source=img;preview=view;mini=thumb;tiny=t;startPainter(img)
+ source=img;preview=view;mini=thumb;tiny=t;loadDetailSource(img,view);startPainter(img)
  $('filename').textContent=f?f.name:'Tokyo dusk.jpg';$('dims').textContent=img.width+' × '+img.height+(img.sensor?' · RAW 16':'')+(img.reduced?' · Half size':'')
  paint($('orig'),preview);compareView(false);Object.assign(adj,defaults);sliders()
  if(automatic&&result.grade){
@@ -108,6 +108,7 @@ async function openPhoto(f,newQueue){
  else if(automatic)recommend()
  else {if(current.strength)current=presets.at(-1);list(!!current.count);choose(current)}
  applySession(f)
+ if(webEnhance&&typeof scheduleSurvey==='function')scheduleSurvey()
  // The editor can already render the fitted curve. Load subject models after
  // the first frame and merge only their maps, never overwrite manual settings.
  if(!result.complete)requestAnimationFrame(()=>requestAnimationFrame(()=>refineRegions(id,thumb,result.stats)))

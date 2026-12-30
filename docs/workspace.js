@@ -124,6 +124,7 @@ function transformPhoto(){
  $('zoomIn').disabled=zoom>=6;$('zoomOut').disabled=zoom<=1
  viewport.style.cursor=split?'ew-resize':zoom>1?'grab':'default'
  position(divide)
+ if(typeof positionCrop==='function')positionCrop()
 }
 function zoomTo(value,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
  let scale=clamp(value,1,6)

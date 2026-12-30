@@ -8,6 +8,8 @@ trap 'kill "$server" 2>/dev/null || true' EXIT
 curl --retry 8 --retry-delay 1 --retry-connrefused --silent --fail http://127.0.0.1:8275/ >/dev/null
 kill -0 "$server"
 node tests/browser/studio.cjs
+node tests/browser/enhance.cjs
 if [[ "${CHECK_WEBKIT:-0}" = 1 ]]; then
   BROWSER=webkit node tests/browser/studio.cjs
+  BROWSER=webkit node tests/browser/enhance.cjs
 fi

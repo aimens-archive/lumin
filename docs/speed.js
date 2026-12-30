@@ -3,7 +3,7 @@ let exportTask=null,exportId=0,patchesSent=''
 const pending=new Map()
 function getAnalyzer(){
  if(analyzer)return analyzer
- analyzer=new Worker('processor.js?v=14')
+ analyzer=new Worker('processor.js?v=15')
  analyzer.onmessage=({data:m})=>{
   let cb=pending.get(m.token)
   if(cb){pending.delete(m.token);m.type==='error'?cb.reject(Error(m.reason)):cb.resolve(m)}
@@ -26,7 +26,7 @@ function dropDetector(){
 async function detectFaces(im,id){
  if(typeof OffscreenCanvas!=='undefined')try{
   if(!detector){
-   detector=new Worker('processor.js?v=14')
+   detector=new Worker('processor.js?v=15')
    detector.onerror=dropDetector
    detector.onmessage=({data})=>detections.get(data.token)?.(data.faces)
   }
@@ -144,7 +144,7 @@ function startPainter(img){
  quickImage.cacheable=true
  initLiveGPU()
  try{
-  painter=new Worker('processor.js?v=14')
+  painter=new Worker('processor.js?v=15')
   painter.onerror=()=>{stopPainter();render()}
   painter.onmessage=({data:m})=>{
    if(m.type==='error'){stopPainter();render();return}
@@ -253,6 +253,7 @@ function queueFrame(){
  if(!raf)raf=requestAnimationFrame(postFrame)
 }
 function render(){
+ if(typeof syncDetailPreview==='function')syncDetailPreview()
  frameSerial++
  clearTimeout(slowTimer)
  if(refining){
@@ -271,6 +272,7 @@ function exportPart(img,offset,height,precise=false){
 }
 function loading(v){
  $('stage').classList.toggle('working',v)
+ if($('enhance'))$('enhance').disabled=v
  $('stage').setAttribute('aria-busy',String(v))
  $('save').disabled=$('batch').disabled=$('mobileAuto').disabled=$('compare').disabled=v
  for(let el of [document.querySelector('aside'),$('direction'),$('strip'),document.querySelector('.tabs')])el.inert=v

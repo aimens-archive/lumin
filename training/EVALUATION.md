@@ -21,3 +21,24 @@ The separate end-to-end recovery exercise used 198 public Commons photos from ea
 ## Personal review
 
 Under **Review Auto**, compare to the original or to a matching edit. A separate review asks whether each result is ready, needs work or should be rejected. Skipped files are excluded and reported separately. Those answers are independent of first-export counts. The browser only stores answers when requested. A meaningful personal target is 80 ready results on 100 unfamiliar, varied photos evaluated without manual adjustments.
+
+## Web enhancement
+
+[detail.py](detail.py) trains four local networks on the same CC0 [PxHere split](stock-ids.csv). Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python training/detail.py /path/to/shards` with NumPy, Pillow and scikit-learn. The run used Pillow 13.0.0 and scikit-learn 1.8.0. It took 32 epochs per network. Only the weights are needed by the editor.
+
+Each photo supplies a luminance crop with 128 sampled centers per task. The predictors use a normalized 5 by 5 neighborhood. One maps low-resolution input to four residuals for 2× enlargement. Three predict a single residual after synthetic Gaussian noise, JPEG compression or Gaussian blur. The browser uses the predictions as local luminance corrections and also treats chroma noise, checks edges and limits changes to likely skin.
+
+The table shows peak signal-to-noise ratio in dB on 44,544 sample centers from the 348 held-out source images. Each network trained on 393,216 centers from 3,072 other images. The upscaling baseline is Pillow bicubic interpolation. For the other tasks it is the damaged input. Values are pooled over luminance errors before rounding, blending, clipping and grading.
+
+| Task | Baseline | Network |
+| --- | ---: | ---: |
+| 2× enlargement | 27.38 | 28.33 |
+| Noise | 26.11 | 30.01 |
+| JPEG | 29.28 | 30.00 |
+| Defocus | 28.10 | 32.59 |
+
+These tests measure synthetic defects and single passes. They do not predict the quality of a particular photo, 4K resize, real motion blur, skin texture or invented detail. The larger native restoration and monocular depth models are not loaded by the site. Foreground separation uses the existing segmentation, face and near-field estimates.
+
+The separate grade check used the 198 earlier Commons thumbnails described above, including images used in development. The selected grade reduced the mean absolute RGB error on 162 of 198 degraded thumbnails. Mean error across the set went from 23.06 to 16.91 on a 0–255 scale. This exercise used 72-pixel previews, empty preferences and the color treatment alone. We used the set during tuning. It should not be read as a blind preference score.
+
+[Detail tests](../tests/detail.cjs) compare scalar and SIMD predictions, check seam-free strip boundaries and exercise the noise, edge, alpha and command handling. The [browser exercise](../tests/browser/enhance.cjs) imports a synthetic noisy image, inspects a detail, applies a request, undoes and redoes the change, and verifies the dimensions and bit depths of downloaded PNGs.

@@ -290,6 +290,7 @@ function parseDirection(text,V){
 }
 function lookByText(text){
  if(!source)return
+ if(typeof smartRequest==='function'&&webEnhance&&smartRequest(text))return openIntelligence(text)
  const x=text.trim().toLowerCase()
  const p=[...custom,...(typeof filmChoices==='function'?filmChoices():presets)].find(p=>p.name&&x.split(/[,;.!]/).some(t=>t.trim()===p.name.toLowerCase()))||
    (/japan|tokyo|neon|cyberpunk/.test(x)?recipes[5]:/kodak|portra\b/.test(x)?recipes[8]:/fuji|velvia/.test(x)?recipes[2]:null)
@@ -472,7 +473,8 @@ async function batch(){
      const graded=albumProfile(finish(tiny,p,settings))
      settings=albumBalance(settings,album[i],graded,album,balance)
     }
-    ctx.drawImage(img,0,0,w,h)
+    if(!edited&&f!==editingFile)delete fx.enhance
+    await drawEnhanced(img,c,fx.enhance,vision)
     for(const {row,part} of canvasStrips(ctx,w,h)){
      let buffer
      if(result.grade){
@@ -481,7 +483,7 @@ async function batch(){
      ctx.putImageData(buffer||finish(part,p,settings,row,h),0,row)
      await new Promise(r=>setTimeout(r,0))
     }
-    let blob=await new Promise(r=>rotateCanvas(c).toBlob(r,'image/jpeg',.94));c.width=1
+    let blob=await new Promise(r=>cropResult(rotateCanvas(c),fx.enhance?.frame).toBlob(r,'image/jpeg',.94));c.width=1
     let key=(i+1)+'-'+f.name.replace(/\.[^.]+$/,'').replace(/[\/\\]/g,'_')+'.jpg'
     entries[key]=new Uint8Array(await blob.arrayBuffer());total+=blob.size
     if(total>85000000){downloadBlob(new Blob([fflate.zipSync(entries,{level:0})]),'Lumin-through-'+(i+1)+'.zip');entries={};total=0}
@@ -535,7 +537,7 @@ function wireStudio(){
  $('undo').onclick=()=>restore(historyList,future);$('redo').onclick=()=>restore(future,historyList)
  document.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('placing')&&e.target.matches('input[type=range]'))remember()},true)
  document.addEventListener('keydown',e=>{
-  if($('modal').open||document.body.classList.contains('placing')||e.target.matches('input[type=text]'))return
+  if($('modal').open||$('intelligence')?.open||document.body.classList.contains('placing')||e.target.matches('input[type=text]'))return
   if(e.target.matches('input[type=range]')&&/Arrow|Home|End|Page/.test(e.key))remember()
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
  })
@@ -543,7 +545,7 @@ function wireStudio(){
  $('strip').addEventListener('click',e=>{if(e.target.closest('button'))remember()},true)
  $('earlier').onclick=()=>{openPhoto(queue[--fileIndex]);updateQueue()}
  $('later').onclick=()=>{openPhoto(queue[++fileIndex]);updateQueue()}
- $('batch').onclick=()=>dialog('Auto grade batch','Match light and color across similar scenes. Each photo still gets its own grade. Daylight and night shots stay separate. Saves a ZIP of JPEGs up to 3072 px.','<label>Album consistency<select id=albumBalance><option value=0>Off · grade independently</option><option value=60 selected>Balanced</option><option value=100>Strong</option></select></label><label class=checkline><input type=checkbox id=batchKeep checked> Keep individual edits</label><label class=checkline><input type=checkbox id=batchMatch> Use this look on remaining photos</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
+ $('batch').onclick=()=>dialog('Auto grade batch','Match light and color across similar scenes. Each photo still gets its own grade. Daylight and night shots stay separate. Saves a ZIP of JPEGs up to 3072 px. Export individually for AI upscaling.','<label>Album consistency<select id=albumBalance><option value=0>Off · grade independently</option><option value=60 selected>Balanced</option><option value=100>Strong</option></select></label><label class=checkline><input type=checkbox id=batchKeep checked> Keep individual edits</label><label class=checkline><input type=checkbox id=batchMatch> Use this look on remaining photos</label><label class=checkline><input type=checkbox id=cancelBatch style="width:auto"> Stop after current photo</label>','Grade '+queue.length+' photos',batch)
  $('file').onchange=e=>{filesSelected(e.target.files);e.target.value=''}
  stage.ondrop=e=>{e.preventDefault();stage.ondragleave();if(!document.body.classList.contains('placing'))filesSelected(e.dataTransfer.files)}
  historyButtons();syncFx()

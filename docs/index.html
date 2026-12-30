@@ -2,8 +2,9 @@
 <meta name="apple-mobile-web-app-title" content="Lumin"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#151618"><title>Lumin — Film Color Studio</title>
 <meta name="description" content="Get five edits fitted to your photo, explore film looks, match a reference, add light, paint masks and remove distractions in your browser.">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="editor.css?v=14"><link rel="stylesheet" href="phone.css?v=14"><link rel="stylesheet" href="lab.css?v=14"><link rel="stylesheet" href="focus.css?v=14">
-<link rel="stylesheet" href="studio14.css?v=14">
+<link rel="stylesheet" href="editor.css?v=15"><link rel="stylesheet" href="phone.css?v=15"><link rel="stylesheet" href="lab.css?v=15"><link rel="stylesheet" href="focus.css?v=15">
+<link rel="stylesheet" href="studio14.css?v=15">
+<link rel="stylesheet" href="intelligence.css?v=15">
 <body>
 <header>
  <div class="brand flex"><div class=logo><i></i><i></i><i></i></div>Lumin</div>
@@ -11,6 +12,7 @@
  <button id=upload data-i=addImage aria-label="Open photos" title="Open photos"><span>Open photos</span></button>
  <button class=plain id=projects data-i=folder aria-label="Projects" title="Projects"><span>Projects</span></button>
  <div id=fileInfo class=flex><strong id=filename>Tokyo dusk.jpg</strong><small id=dims></small></div>
+ <button id=enhance hidden data-i=spark>Enhance</button>
  <div class="flex actions">
  <button class=plain id=undo aria-label="Undo" title="Undo" data-i=undo></button>
  <button class=plain id=redo aria-label="Redo" title="Redo" data-i=redo></button>
@@ -22,11 +24,13 @@
 <div id=stage class=stage>
  <div id=viewport>
  <canvas id=photo aria-label="Edited photo"></canvas><canvas id=livePreview aria-hidden=true hidden></canvas><canvas id=orig aria-label="Original photo"></canvas>
+ <div id=trimFrame hidden></div>
  <div id=guides hidden></div>
  <div id=divider hidden role=slider tabindex=0 aria-label="Before and after" aria-valuemin=0 aria-valuemax=100><span data-i=move></span></div>
  <div id=beforeLabel>Original</div><div id=afterLabel>Edited</div>
  </div>
  <button hidden id=exitZoom>Done</button>
+ <div id=restoreProgress hidden role=status></div>
  <div id=mapping hidden role=status>Finding subjects…</div>
  <div id=busyNote role=status>Analyzing photo…</div>
 </div>
@@ -91,4 +95,27 @@
 </aside></main>
 <input hidden type=file id=file multiple accept="image/*,.dng,.cr2,.cr3,.arw,.nef,.raf,.orf,.rw2,.pef,.srw,.nrw,.raw,.heic,.heif">
 <dialog id=modal><div class=row><h2 id=heading></h2><button class=plain onclick="modal.close()" aria-label=Close data-i=close></button></div><p id=info></p><form id=form><div id=fields></div><button class=primary id=submit></button></form></dialog><div hidden id=toast></div>
-<script src="network.js?v=14"></script><script src="vision.js?v=14"></script><script src="pro.js?v=14"></script><script src="studio.js?v=14"></script><script src="smart.js?v=14"></script><script src="adaptive.js?v=14"></script><script src="engine.js?v=14"></script><script src="color.js?v=14"></script><script src="local.js?v=14"></script><script src="gpu.js?v=14"></script><script src="speed.js?v=14"></script><script src="app.js?v=14"></script><script src="films.js?v=14"></script><script src="lab.js?v=14"></script><script src="sync.js?v=14"></script><script src="archive.js?v=14"></script><script src="experience.js?v=14"></script><script src="print.js?v=14"></script><script src="workspace.js?v=14"></script><script src="phone.js?v=14"></script><script src="retouch.js?v=14"></script></body></html>
+<dialog id=intelligence aria-labelledby=aiTitle>
+ <div class="row aiTop"><div><small id=aiDevice>On device</small><h2 id=aiTitle>Lumin Intelligence</h2></div>
+ <button id=aiClose class=plain aria-label="Cancel enhancement" data-i=close></button></div>
+ <div id=aiImage>
+  <canvas id=aiCanvas aria-label="Enhancement preview"></canvas>
+  <div id=aiBar><button id=aiBefore aria-pressed=false data-i=split>Original</button><button id=aiZoom aria-pressed=false>Detail</button></div>
+  <span id=aiProgress role=status>Reading the photo…</span>
+ </div>
+ <div id=aiOptions>
+  <div class="row aiLabel"><strong id=aiScene></strong><span id=aiPick></span></div>
+  <div id=aiModes aria-label="Enhancement styles"></div>
+  <p id=aiNotes></p>
+  <form id=aiRequest><input type=text id=aiText aria-label="Describe an enhancement" placeholder="Try “clean up noise, keep colors”"><button data-i=spark aria-label="Interpret request"></button></form>
+  <div id=aiResponse role=status></div>
+  <label class=aiLine><span>Restoration</span><select id=aiRepair><option value=auto>Automatic</option><option value=off>Off</option><option value=noise>Reduce noise</option><option value=blur>Recover detail</option><option value=jpeg>Clean up JPEG</option></select></label>
+  <label class=aiLine><span>Output</span><select id=aiSize></select></label>
+  <label class=aiLine><span>Keep original colors</span><input type=checkbox id=aiKeep></label>
+  <label id=aiCropLine class=aiLine><span>Suggested crop</span><input type=checkbox id=aiCrop></label>
+  <label id=aiLevelLine class=aiLine><span>Level horizon</span><input type=checkbox id=aiLevel></label>
+  <small id=aiHint>Enhance replaces the current grade and keeps your masks and repairs. Undo restores the previous edit.</small>
+ </div>
+ <div id=aiBottom><small id=aiResolution></small><button class=primary id=aiApply>Apply enhancement</button></div>
+</dialog>
+<script src="network.js?v=15"></script><script src="vision.js?v=15"></script><script src="pro.js?v=15"></script><script src="studio.js?v=15"></script><script src="smart.js?v=15"></script><script src="adaptive.js?v=15"></script><script src="engine.js?v=15"></script><script src="color.js?v=15"></script><script src="local.js?v=15"></script><script src="gpu.js?v=15"></script><script src="speed.js?v=15"></script><script src="app.js?v=15"></script><script src="films.js?v=15"></script><script src="lab.js?v=15"></script><script src="sync.js?v=15"></script><script src="archive.js?v=15"></script><script src="experience.js?v=15"></script><script src="raster.js?v=15"></script><script src="print.js?v=15"></script><script src="workspace.js?v=15"></script><script src="phone.js?v=15"></script><script src="retouch.js?v=15"></script><script src="intelligence.js?v=15"></script></body></html>

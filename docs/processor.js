@@ -1,4 +1,4 @@
-importScripts('network.js?v=14','vision.js?v=14','pro.js?v=14','studio.js?v=14','smart.js?v=14','adaptive.js?v=14','engine.js?v=14','color.js?v=14','local.js?v=14')
+importScripts('network.js?v=15','vision.js?v=15','pro.js?v=15','studio.js?v=15','smart.js?v=15','adaptive.js?v=15','engine.js?v=15','color.js?v=15','local.js?v=15')
 let proxy,job=0,batchValues,scopeThumb
 const channel=new MessageChannel()
 channel.port1.onmessage=e=>{if(e.data===job&&step)step()}
@@ -55,6 +55,21 @@ function refinePreview(m,id){
 }
 self.onmessage=async({data:m})=>{
  try{
+  if(m.type==='enhanceView'){
+   ;({vision,stats,refBase}=m)
+   activeLut=null
+   const frames=m.recipes.map(recipe=>{
+    fx=recipe.fx;automatic=recipe.auto
+    return finish(m.im,recipe.p,recipe.a)
+   })
+   postMessage({type:m.type,token:m.token,frames},frames.map(im=>im.data.buffer))
+   return
+  }
+  if(m.type==='enhance'){
+   if(typeof evaluateEnhancement==='undefined')importScripts('director.js?v=15')
+   postMessage({type:m.type,token:m.token,plan:evaluateEnhancement(m)})
+   return
+  }
   if(m.type==='faces'){
    if(!self.tf)importScripts('vendor/tf.min.js')
    const faces=await faceBoxes(m.im)
