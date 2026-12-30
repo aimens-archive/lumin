@@ -1,5 +1,6 @@
 name: iPhone build
 on:
+  workflow_dispatch:
   push:
     paths: ['ios/**', 'docs/**', '.github/workflows/iphone.yml']
   pull_request:
@@ -11,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
