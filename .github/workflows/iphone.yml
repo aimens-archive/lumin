@@ -1,9 +1,9 @@
 name: iPhone build
 on:
   push:
-    paths: ['ios/**', 'docs/network.js', 'docs/vision.js', '.github/workflows/iphone.yml']
+    paths: ['ios/**', 'docs/**', '.github/workflows/iphone.yml']
   pull_request:
-    paths: ['ios/**', 'docs/network.js', 'docs/vision.js', '.github/workflows/iphone.yml']
+    paths: ['ios/**', 'docs/**', '.github/workflows/iphone.yml']
 permissions:
   contents: read
 concurrency:
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -32,3 +32,22 @@ jobs:
           name: Lumin-unsigned
           path: Lumin-*.zip
           retention-days: 7
+      - name: Package unsigned iPhone app for personal signing
+        run: |
+          cd "$RUNNER_TEMP/build/Release-iphoneos"
+          mkdir Payload
+          ditto Lumin.app Payload/Lumin.app
+          test -x Payload/Lumin.app/Lumin
+          xcrun lipo -verify_arch arm64 Payload/Lumin.app/Lumin
+          plutil -lint Payload/Lumin.app/Info.plist
+          zip -qry "$GITHUB_WORKSPACE/Lumin.ipa" Payload
+          cd "$GITHUB_WORKSPACE"
+          unzip -tq Lumin.ipa
+          shasum -a 256 Lumin.ipa > Lumin.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumin-iPhone
+          path: |
+            Lumin.ipa
+            Lumin.sha256
+          retention-days: 90
