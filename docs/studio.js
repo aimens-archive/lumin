@@ -196,11 +196,14 @@ function setScene(){
 function parseDirection(text,V){
  const phrases=text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'')
   .replace(/black (?:and|&) white|noir et blanc|b&w/g,'monochrome')
+  .replace(/teal (?:and|&) orange/g,'teal shadows, orange highlights')
+  .replace(/hautes lumieres/g,'highlights')
+  .replace(/monochrome grain high key/g,'monochrome, grain, high key')
   .replace(/\b(?:a little|a bit|un peu|legerement)\b/g,'slightly')
   .replace(/\b(?:do not|don['’]t|pas de|without|sans)\b/g,'no')
   .replace(/([a-z])\s+(?=no |keep |preserve |avoid )/g,'$1, ')
   .split(/\s*(?:[,;.!]|\b(?:and|but|then|with|et|mais|puis|avec)\b)\s*/).filter(Boolean)
- const labels=[],skipped=[],adjust={},effects={},local={},zones={}
+ const labels=[],skipped=[],adjust={},effects={},local={},zones={},wheels={}
  let protect=false,reset=false
  const aliases=[/\b(person|people|subject|sujet)\b/,/\b(skin|peau)\b/,/\b(sky|skies|ciel)\b/,
   /\b(trees?|foliage|grass|greens|verdure|arbres)\b/,/\b(sea|water|ocean|mer|eau)\b/,
@@ -219,7 +222,7 @@ function parseDirection(text,V){
    const map=key in defaults?adjust:effects
    map[key]=negate?0:Math.round(n*strength*(lower?-1:1))
   }
-  const warmth=/cool|cold|icy|froid|bleu/.test(t)?-1:/warm|golden|amber|chaud|dore/.test(t)?1:0
+  const warmth=/cool|cold|icy|froid|bleu|blue|teal|cyan/.test(t)?-1:/warm|golden|amber|chaud|dore|orange/.test(t)?1:0
   const light=/dark|dim|deepen|assombr|fonc/.test(t)?-1:/bright|lighten|lift|open|eclair|clair|lumine/.test(t)?1:0
   const saturation=/muted|desatur|faded|dull|ternes/.test(t)?-1:/saturat|vivid|vibran|punch|colou?rful|intense/.test(t)?1:0
   const sign=negate?0:strength*(lower?-1:1)
@@ -238,9 +241,17 @@ function parseDirection(text,V){
   }else{
    const band=/shadow|ombres/.test(t)?'Shadows':/highlight|hautes lumieres/.test(t)?'Highlights':
     /\bblacks?\b/.test(t)?'Blacks':/\bwhites?\b/.test(t)?'Whites':null
-   if(band){
+   if(band||/midtone|tons moyens/.test(t)){
     const tame=/recover|restore|tame|soften|protect/.test(t)
-    put(band,(light||(tame&&band==='Highlights'?-1:1))*22)
+    const tint=/teal|cyan/.test(t)?[-24,2]:/magenta|pink|rose/.test(t)?[15,-18]:
+     /violet|purple/.test(t)?[5,-22]:/green|vert/.test(t)?[-12,19]:
+     /\b(red|rouge)\b/.test(t)?[21,0]:warmth<0?[-15,-16]:warmth>0?[22,13]:null
+    if(tint){
+     const wheel=band==='Shadows'||band==='Blacks'?0:band?2:1
+     wheels[wheel]=tint.map(x=>Math.round(x*sign*(wheel===1&&V?.portrait?.5:1)))
+     hit=true
+    }
+    if(!tint||tame||light)put(band||'Exposure',(light||(tame&&band==='Highlights'?-1:1))*(band?22:10))
    }else if(/monochrome/.test(t)){
     if(!negate){adjust.Saturation=-100;adjust.Warmth=0;adjust.Tint=0;hit=true}
    }else{
@@ -268,7 +279,7 @@ function parseDirection(text,V){
   if(hit)labels.push(t)
   else skipped.push('Unrecognized · '+t)
  }
- return {labels,skipped,adjust,effects,local,zones,protect,reset}
+ return {labels,skipped,adjust,effects,local,zones,wheels,protect,reset}
 }
 function lookByText(text){
  if(!source)return
@@ -284,9 +295,10 @@ function lookByText(text){
   choose(p||picks[0])
  }
  for(const [k,v] of Object.entries(plan.adjust))adj[k]=limitSetting(k,v)
- for(const [k,v] of Object.entries(plan.effects))fx[k]=clamp(v,k==='Relight'?-100:0,100)
+ for(const [k,v] of Object.entries(plan.effects))fx[k]=clamp(v,k==='Relight'||k==='Separation'?-100:0,100)
  for(const [i,values] of Object.entries(plan.local))values.forEach((v,k)=>fx.lab.local[i][k]=clamp(v,-100,100))
  for(const [i,v] of Object.entries(plan.zones))fx.zones[i]=clamp(v,-100,100)
+ for(const [i,v] of Object.entries(plan.wheels))fx.lab.wheels[i]=v
  if(plan.protect)fx.lab.protect=100
  syncFx();sliders()
  $('interpreted').textContent=['Applied '+[p?.name,...plan.labels].filter(Boolean).join(' · '),...plan.skipped.filter(t=>!p||!t.includes(p.name.toLowerCase()))].join(' · ')
@@ -312,9 +324,11 @@ function duel(){
    const delta=Object.fromEntries(Object.keys(change).map(k=>[k,(a[k]-pair[1-i][k])/32]))
    const vote={id:crypto.randomUUID(),features:current.features,context:sceneVector(vision),delta}
    taste.pairs=[vote,...(taste.pairs||[])].slice(0,200)
-   try{localStorage.luminTaste=JSON.stringify(taste)}catch{notify('Choice kept for this session.')}
+   let saved=true
+   try{localStorage.luminTaste=JSON.stringify(taste)}catch{saved=false;notify('Choice kept for this session.')}
    recentAnalysis.clear()
-   remember();Object.assign(adj,a);sliders();render();$('modal').close();describeGrade(current);notify('Preference saved for similar photos.')
+   remember();Object.assign(adj,a);sliders();render();$('modal').close();describeGrade(current)
+   if(saved)notify('Preference saved for similar photos.')
   }
   $('pair').append(btn)
  }

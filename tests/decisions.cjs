@@ -15,6 +15,10 @@ function exercise(){
  assert.equal(parseDirection('assombrir le ciel, éclaircir le visage',null).zones[8],19)
  assert.equal(parseDirection('no vintage',null).adjust.Grain,0)
  assert.equal(parseDirection('less saturation',null).adjust.Saturation,-22)
+ const split=parseDirection('teal and orange, warm midtones',{portrait:true})
+ assert.equal(split.adjust.Shadows,undefined)
+ assert.equal(split.adjust.Highlights,undefined)
+ assert.deepEqual(split.wheels,{0:[-24,2],1:[11,7],2:[22,13]})
  const w=130,h=97
  mini=new ImageData(w,h)
  for(let i=0;i<w*h;i++){
