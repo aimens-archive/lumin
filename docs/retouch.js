@@ -108,12 +108,18 @@ function menu(){
    if(type==='zones'){
     leave()
     if(document.body.classList.contains('phoneMode'))document.dispatchEvent(new Event('showMasks'))
-    else switchPanel('maskTools')
+    else{document.body.classList.remove('hideSide');switchPanel('maskTools')}
     return
    }
    begin(type)
   })
   b.dataset.tool=type;b.insertAdjacentHTML('afterbegin',svg(path))
+ }
+ if(document.body.matches('.room.phoneMode')){
+  for(const [tool,title,path] of [['Frame','Straighten',icons.grid],['Lab','Color lab',icons.color],['More','Studio',icons.layers]]){
+   const b=button(tiles,title,()=>{leave();document.dispatchEvent(new CustomEvent('roomTool',{detail:tool}))})
+   b.dataset.tool=tool;b.insertAdjacentHTML('afterbegin',svg(path))
+  }
  }
  refresh()
 }

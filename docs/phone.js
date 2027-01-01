@@ -81,6 +81,7 @@ for(let [name,path] of Object.entries(names)){
  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name
  b.onclick=()=>name==='Tools'?$('openTools').click():openTab(name);$('phoneNav').append(b)
 }
+document.addEventListener('roomTool',e=>openTab(e.detail))
 document.addEventListener('showGrades',()=>openTab('Looks'))
 document.addEventListener('showMasks',()=>openTab('Masks'))
 function nudge(dir,repeating=false){
